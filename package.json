@@ -5,7 +5,8 @@
 	"scripts": {
 		"dev": "cf dev",
 		"build": "cf build",
-		"deploy": "cf deploy",
+		"deploy": "cf d1 migrations apply 33a8443e-2339-4888-930b-40621b580370 && cf deploy",
+		"d1:migrate:local": "cf d1 migrations apply 33a8443e-2339-4888-930b-40621b580370 --local",
 		"check": "cf workers types && vp check",
 		"format": "vp fmt",
 		"test": "vp test",

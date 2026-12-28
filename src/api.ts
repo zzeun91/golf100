@@ -1,0 +1,251 @@
+import { deleteRecord, migrateLocalData, readState, saveMember, saveRecord } from "./database";
+import type { ClubMember, HandicapMode, RoundRecord } from "./database";
+
+class ApiError extends Error {
+	constructor(
+		readonly status: number,
+		message: string,
+	) {
+		super(message);
+	}
+}
+
+type MigrationRequest = {
+	mode: HandicapMode;
+	records: Array<RoundRecord>;
+	members: Array<ClubMember>;
+	deletedRecordIds: Array<string>;
+};
+
+type SaveRecordRequest = {
+	mode: HandicapMode;
+	record: RoundRecord;
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+	return new Response(JSON.stringify(body), {
+		status,
+		headers: {
+			"Content-Type": "application/json; charset=utf-8",
+			"Cache-Control": "no-store",
+		},
+	});
+}
+
+function isObject(value: unknown): value is object {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function propertyDescriptor(value: object, key: string): PropertyDescriptor | undefined {
+	return Object.getOwnPropertyDescriptor(value, key);
+}
+
+function parseMode(value: unknown): HandicapMode {
+	if (value !== "screen" && value !== "field") {
+		throw new ApiError(400, "mode는 screen 또는 field여야 합니다.");
+	}
+	return value;
+}
+
+function isDateKey(value: unknown): value is string {
+	if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+		return false;
+	}
+	const date = new Date(value + "T00:00:00.000Z");
+	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function parseRecord(value: unknown): RoundRecord {
+	if (!isObject(value)) {
+		throw new ApiError(400, "라운드 기록 형식이 올바르지 않습니다.");
+	}
+	const id: unknown = propertyDescriptor(value, "id")?.value;
+	const date: unknown = propertyDescriptor(value, "date")?.value;
+	const name: unknown = propertyDescriptor(value, "name")?.value;
+	const score: unknown = propertyDescriptor(value, "score")?.value;
+	const course: unknown = propertyDescriptor(value, "course")?.value;
+	if (
+		typeof id !== "string" ||
+		id.length === 0 ||
+		id.length > 100 ||
+		!isDateKey(date) ||
+		typeof name !== "string" ||
+		name.trim().length === 0 ||
+		name.length > 30 ||
+		typeof score !== "number" ||
+		!Number.isInteger(score) ||
+		score < 40 ||
+		score > 180 ||
+		(course !== undefined && typeof course !== "string") ||
+		(typeof course === "string" && course.length > 60)
+	) {
+		throw new ApiError(400, "라운드 기록 값이 유효하지 않습니다.");
+	}
+	return {
+		id,
+		date,
+		name: name.trim(),
+		course: typeof course === "string" ? course : "",
+		score,
+	};
+}
+
+function isValidNickname(value: unknown): value is string {
+	return typeof value === "string" && value.trim().length > 0 && value.length <= 30;
+}
+
+function parseMember(value: unknown): ClubMember {
+	if (!isObject(value)) {
+		throw new ApiError(400, "회원 정보 형식이 올바르지 않습니다.");
+	}
+	const name: unknown = propertyDescriptor(value, "name")?.value;
+	const rawNicknames: unknown = propertyDescriptor(value, "nicknames")?.value;
+	const region: unknown = propertyDescriptor(value, "region")?.value;
+	if (
+		typeof name !== "string" ||
+		name.trim().length === 0 ||
+		name.length > 30 ||
+		!Array.isArray(rawNicknames) ||
+		rawNicknames.length > 50 ||
+		!rawNicknames.every(isValidNickname) ||
+		(region !== undefined && typeof region !== "string") ||
+		(typeof region === "string" && region.length > 50)
+	) {
+		throw new ApiError(400, "회원 정보 값이 유효하지 않습니다.");
+	}
+	const nicknames: Array<string> = [];
+	for (const nickname of rawNicknames) {
+		if (!isValidNickname(nickname)) {
+			throw new ApiError(400, "닉네임 값이 유효하지 않습니다.");
+		}
+		nicknames.push(nickname);
+	}
+	return {
+		name: name.trim(),
+		nicknames,
+		region: typeof region === "string" ? region.trim() : "",
+	};
+}
+
+function parseMigrationRequest(value: unknown): MigrationRequest {
+	if (!isObject(value)) {
+		throw new ApiError(400, "이전 요청 형식이 올바르지 않습니다.");
+	}
+	const rawRecords: unknown = propertyDescriptor(value, "records")?.value;
+	const rawMembers: unknown = propertyDescriptor(value, "members")?.value;
+	const rawDeletedIds: unknown = propertyDescriptor(value, "deletedRecordIds")?.value;
+	if (
+		!Array.isArray(rawRecords) ||
+		!Array.isArray(rawMembers) ||
+		(rawDeletedIds !== undefined && !Array.isArray(rawDeletedIds))
+	) {
+		throw new ApiError(400, "이전할 기록과 회원 목록이 필요합니다.");
+	}
+	if (
+		rawRecords.length > 5000 ||
+		rawMembers.length > 500 ||
+		(Array.isArray(rawDeletedIds) && rawDeletedIds.length > 5000)
+	) {
+		throw new ApiError(413, "이전할 데이터가 너무 많습니다.");
+	}
+	const deletedRecordIds: Array<string> = [];
+	for (const id of Array.isArray(rawDeletedIds) ? rawDeletedIds : []) {
+		if (typeof id !== "string" || id.length === 0 || id.length > 100) {
+			throw new ApiError(400, "삭제된 기록 ID가 유효하지 않습니다.");
+		}
+		deletedRecordIds.push(id);
+	}
+	return {
+		mode: parseMode(propertyDescriptor(value, "mode")?.value),
+		records: rawRecords.map(parseRecord),
+		members: rawMembers.map(parseMember),
+		deletedRecordIds,
+	};
+}
+
+function parseSaveRecordRequest(value: unknown): SaveRecordRequest {
+	if (!isObject(value)) {
+		throw new ApiError(400, "라운드 기록이 필요합니다.");
+	}
+	return {
+		mode: parseMode(propertyDescriptor(value, "mode")?.value),
+		record: parseRecord(propertyDescriptor(value, "record")?.value),
+	};
+}
+
+async function readJson<T>(request: Request, parse: (value: unknown) => T): Promise<T> {
+	let value: unknown;
+	try {
+		value = await request.json();
+	} catch {
+		throw new ApiError(400, "요청 본문이 올바른 JSON이 아닙니다.");
+	}
+	return parse(value);
+}
+
+function methodNotAllowed(): Response {
+	return jsonResponse({ error: "지원하지 않는 요청 방식입니다." }, 405);
+}
+
+export async function handleApiRequest(request: Request, database: D1Database): Promise<Response> {
+	const url = new URL(request.url);
+	try {
+		if (url.pathname === "/api/data") {
+			if (request.method !== "GET") {
+				return methodNotAllowed();
+			}
+			const mode = parseMode(url.searchParams.get("mode"));
+			return jsonResponse(await readState(database, mode));
+		}
+
+		if (url.pathname === "/api/migrate") {
+			if (request.method !== "POST") {
+				return methodNotAllowed();
+			}
+			const migration = await readJson(request, parseMigrationRequest);
+			await migrateLocalData(
+				database,
+				migration.mode,
+				migration.records,
+				migration.members,
+				migration.deletedRecordIds,
+			);
+			return jsonResponse({ ok: true });
+		}
+
+		if (url.pathname === "/api/records") {
+			if (request.method === "PUT") {
+				const body = await readJson(request, parseSaveRecordRequest);
+				await saveRecord(database, body.mode, body.record);
+				return jsonResponse({ ok: true });
+			}
+			if (request.method === "DELETE") {
+				const mode = parseMode(url.searchParams.get("mode"));
+				const id = url.searchParams.get("id");
+				if (!id || id.length > 100) {
+					throw new ApiError(400, "삭제할 기록 ID가 필요합니다.");
+				}
+				await deleteRecord(database, mode, id);
+				return jsonResponse({ ok: true });
+			}
+			return methodNotAllowed();
+		}
+
+		if (url.pathname === "/api/members") {
+			if (request.method !== "PUT") {
+				return methodNotAllowed();
+			}
+			const member = await readJson(request, parseMember);
+			await saveMember(database, member);
+			return jsonResponse({ ok: true });
+		}
+
+		return jsonResponse({ error: "요청 경로를 찾을 수 없습니다." }, 404);
+	} catch (error) {
+		if (error instanceof ApiError) {
+			return jsonResponse({ error: error.message }, error.status);
+		}
+		console.error("D1 API request failed", error);
+		return jsonResponse({ error: "공유 기록 저장소 요청에 실패했습니다." }, 500);
+	}
+}

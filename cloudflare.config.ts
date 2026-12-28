@@ -14,6 +14,10 @@ export default defineConfig({
 		},
 		env: {
 			WORLD: bindings.text("World"),
+			DB: bindings.d1({
+				name: "golf100-db",
+				id: "33a8443e-2339-4888-930b-40621b580370",
+			}),
 		},
 	},
 });

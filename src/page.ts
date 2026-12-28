@@ -1,8 +1,10 @@
 import { initialRecords } from "./initial-records";
 import { initialMembers } from "./initial-members";
+import { createXlsxWorkbook } from "./xlsx";
 
 const initialRecordsJson = JSON.stringify(initialRecords).replaceAll("<", String.raw`\u003c`);
 const initialMembersJson = JSON.stringify(initialMembers).replaceAll("<", String.raw`\u003c`);
+const createXlsxWorkbookSource = createXlsxWorkbook.toString();
 
 export const page = String.raw`<!doctype html>
 <html lang="ko">
@@ -10,7 +12,7 @@ export const page = String.raw`<!doctype html>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="theme-color" content="#f5f6f2">
-	<title>내일은 깨백 | 스크린 핸디</title>
+	<title>내일은 깨백 | 회원 핸디</title>
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -41,16 +43,18 @@ export const page = String.raw`<!doctype html>
 		.header-right { display: flex; align-items: center; gap: 22px; color: var(--muted); font-size: 12px; }
 		.save-status { display: flex; align-items: center; gap: 7px; }
 		.save-dot { width: 7px; height: 7px; border-radius: 50%; background: #70a47c; }
+		main[aria-busy="true"] { pointer-events: none; opacity: .65; }
 		.avatar { display: grid; width: 35px; height: 35px; place-items: center; border-radius: 50%; background: #e8e6db; color: #756d54; font-size: 13px; font-weight: 700; }
-		main { padding: 38px 0 62px; }
+		main { padding: 38px 0 28px; }
 		.eyebrow { margin: 0 0 9px; color: var(--green); font-size: 11px; font-weight: 700; letter-spacing: 1.25px; }
 		.heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 30px; }
+		.heading-actions { display: flex; align-self: flex-start; align-items: center; gap: 8px; }
 		h1 { margin: 0; font-size: clamp(25px, 3vw, 34px); font-weight: 700; letter-spacing: -1.5px; }
 		.heading-sub { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
-		.heading-actions { display: flex; align-items: center; gap: 8px; }
 		.mode-tabs { display: inline-flex; gap: 4px; margin: -12px 0 23px; padding: 4px; border-radius: 10px; background: #e9ece7; }
 		.mode-tab { min-width: 96px; padding: 8px 14px; border-radius: 7px; color: #788177; font-size: 11px; font-weight: 600; text-align: center; text-decoration: none; }
 		.mode-tab.active { background: white; color: var(--green-dark); box-shadow: 0 1px 4px #20302012; }
+		.site-footer { display: flex; justify-content: space-between; gap: 12px; padding: 14px 0 20px; border-top: 1px solid #e8ebe5; color: var(--muted); font-size: 11px; }
 		.primary-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 0 17px; border: 0; border-radius: 9px; background: var(--green); color: white; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, transform .15s; }
 		.primary-button:hover { background: var(--green-dark); transform: translateY(-1px); }
 		.primary-button svg { width: 16px; height: 16px; }
@@ -152,13 +156,17 @@ export const page = String.raw`<!doctype html>
 		.dialog-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 0 22px 21px; }
 		.secondary-button { min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 8px; background: white; font-size: 12px; cursor: pointer; }
 		.heading-actions .secondary-button { min-height: 44px; }
-		.member-dialog { width: min(1040px, calc(100% - 32px)); max-height: calc(100vh - 32px); overflow: hidden; }
-		.member-management-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); height: min(680px, calc(100vh - 100px)); min-height: 360px; }
+		.heading-actions .export-button { min-height: 32px; padding: 0 9px; font-size: 10px; }
+		.export-button { display: inline-flex; align-items: center; gap: 6px; }
+		.export-button svg { width: 13px; height: 13px; }
+		.member-page-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+		.member-page-heading h2 { margin: 0; font-size: 16px; }
+		.member-page-heading p { margin: 0; color: var(--muted); font-size: 11px; }
+		.member-filter-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 250px); gap: 12px; margin-bottom: 12px; }
+		.member-management-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); height: min(680px, calc(100vh - 420px)); min-height: 360px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: white; }
 		.member-list-panel { display: flex; min-width: 0; flex-direction: column; gap: 13px; overflow: hidden; padding: 18px; border-right: 1px solid var(--line); background: #fbfcfa; }
 		.member-list-heading { display: flex; align-items: baseline; justify-content: space-between; margin: 0; font-size: 13px; }
 		.member-list-heading span { color: var(--muted); font-size: 10px; font-weight: 400; }
-		.member-search { display: block; }
-		.member-search input { width: 100%; }
 		.member-list { display: grid; align-content: start; gap: 4px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
 		.member-list-item { display: flex; align-items: center; justify-content: space-between; gap: 9px; min-width: 0; padding: 10px 9px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; }
 		.member-list-item:hover { background: #f1f4ef; }
@@ -172,6 +180,33 @@ export const page = String.raw`<!doctype html>
 		.member-list-meta strong { font-size: 11px; }
 		.member-list-meta small { color: #8b938a; font-size: 9px; white-space: nowrap; }
 		.member-detail-panel { min-width: 0; overflow-y: auto; padding: 22px; }
+		.member-period { display: grid; gap: 10px; padding: 13px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfa; }
+		.member-period-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+		.member-period-heading h3 { margin: 0; font-size: 12px; }
+		.member-attendance-filter { display: grid; align-content: start; gap: 10px; padding: 13px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfa; }
+		.member-attendance-filter label { font-size: 12px; font-weight: 600; }
+		.member-attendance-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+		.member-attendance-control input { width: 100%; height: 36px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; outline: 0; font-size: 12px; }
+		.member-attendance-control input:focus { border-color: #87a68a; box-shadow: 0 0 0 3px #315d4212; }
+		.member-attendance-control span, .member-attendance-message { color: var(--muted); font-size: 10px; }
+		.member-attendance-message { margin: 0; }
+		.member-attendance-message.error { color: #943f35; }
+		.member-period-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+		.member-period-button { min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: white; color: #566258; font-size: 10px; cursor: pointer; }
+		.member-period-button[aria-pressed="true"] { border-color: #87a68a; background: var(--green-light); color: var(--green-dark); font-weight: 700; }
+		.member-period-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+		.member-period-dates .field label { margin-bottom: 5px; font-size: 10px; }
+		.member-period-dates .field input { height: 36px; padding: 0 8px; font-size: 11px; }
+		.member-period-summary { margin: 0; color: var(--muted); font-size: 10px; }
+		.member-period-summary.error { color: #943f35; }
+		.member-info-search { display: block; margin-bottom: 10px; }
+		.member-info-search input { width: 100%; height: 38px; }
+		.member-info-search-results { display: grid; max-height: 150px; gap: 4px; overflow-y: auto; margin-bottom: 14px; }
+		.member-info-search-result { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: white; text-align: left; cursor: pointer; }
+		.member-info-search-result:hover, .member-info-search-result[aria-pressed="true"] { background: var(--green-light); }
+		.member-info-search-result strong { font-size: 11px; }
+		.member-info-search-result small, .member-search-hint { color: var(--muted); font-size: 10px; }
+		.member-search-hint { padding: 4px 2px; }
 		.member-profile { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 17px; }
 		.member-profile h3 { margin: 0; font-size: 19px; letter-spacing: -.5px; }
 		.member-profile p { margin: 0; color: var(--muted); font-size: 11px; }
@@ -182,15 +217,17 @@ export const page = String.raw`<!doctype html>
 		.member-stat small { display: block; margin-top: 4px; color: #92998f; font-size: 10px; }
 		.member-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 		.member-section h4 { margin: 0 0 11px; font-size: 12px; }
+		.region-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+		.region-form[hidden] { display: none; }
+		.member-info-edit-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .8fr); align-items: start; gap: 18px; }
 		.member-nickname-section { padding: 0; }
 		.member-nickname-section p { margin: 0 0 9px; color: var(--muted); font-size: 10px; }
-		.nickname-list { display: flex; flex-wrap: wrap; gap: 7px; }
-		.nickname-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 29px; padding: 0 8px 0 10px; border: 1px solid #e4eae2; border-radius: 16px; background: #f6f8f4; color: #536757; font-size: 11px; }
-		.nickname-chip button { display: grid; width: 17px; height: 17px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #829084; cursor: pointer; font-size: 14px; line-height: 1; }
-		.nickname-chip button:hover { background: #e8ede6; color: #b75445; }
+		.nickname-list { display: grid; gap: 8px; }
+		.nickname-edit-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+		.nickname-edit-form .field label { margin-bottom: 5px; font-size: 10px; }
+		.nickname-edit-form .field input { height: 38px; padding: 0 9px; font-size: 11px; }
+		.nickname-edit-form .secondary-button { min-height: 38px; padding: 0 11px; font-size: 10px; }
 		.nickname-empty { color: #9aa198; font-size: 11px; }
-		.nickname-form { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(120px, 1fr) auto; align-items: end; gap: 9px; margin-top: 13px; }
-		.nickname-form .primary-button { min-height: 42px; padding: 0 13px; font-size: 11px; }
 		.history-list { display: grid; }
 		.history-row { display: grid; grid-template-columns: 105px minmax(0, 1fr) 95px 30px; align-items: center; gap: 9px; padding: 10px 2px; border-top: 1px solid #f0f1ee; font-size: 11px; }
 		.history-course { overflow: hidden; color: #758075; text-overflow: ellipsis; white-space: nowrap; }
@@ -212,19 +249,20 @@ export const page = String.raw`<!doctype html>
 			main { padding-top: 27px; }
 			.heading { align-items: start; flex-wrap: wrap; margin-bottom: 21px; }
 			.heading-sub { max-width: 260px; line-height: 1.6; }
-			.mode-tabs { margin: -3px 0 17px; }
 			.heading-actions { width: 100%; justify-content: flex-end; }
 			.heading-actions .primary-button { min-height: 40px; padding: 0 12px; font-size: 11px; }
-			.heading-actions .primary-button svg { width: 16px; height: 16px; }
-			.heading-actions .secondary-button { min-height: 40px; padding: 0 11px; font-size: 11px; }
-			.member-dialog { width: calc(100% - 20px); max-height: calc(100vh - 20px); }
-			.member-management-grid { grid-template-columns: 1fr; height: calc(100vh - 94px); min-height: 0; }
+			.mode-tabs { margin: -3px 0 17px; }
+			.site-footer { flex-direction: column; gap: 6px; }
+			.member-page-heading { align-items: start; flex-direction: column; gap: 5px; }
+			.member-filter-bar { grid-template-columns: 1fr; }
+			.member-management-grid { grid-template-columns: 1fr; height: auto; min-height: 0; }
 			.member-list-panel { max-height: 185px; padding: 12px 15px; border-right: 0; border-bottom: 1px solid var(--line); }
 			.member-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 			.member-list-item { padding: 7px; }
-			.member-detail-panel { padding: 15px; }
+			.member-detail-panel { overflow-y: visible; padding: 15px; }
 			.member-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-			.nickname-form { grid-template-columns: 1fr; }
+			.member-info-edit-grid { grid-template-columns: 1fr; }
+			.region-form { grid-template-columns: 1fr; }
 			.history-row { grid-template-columns: 92px minmax(0, 1fr) 75px 28px; gap: 6px; font-size: 10px; }
 			.layout { grid-template-columns: 1fr; }
 			.calendar-card { padding: 17px 18px 13px; }
@@ -255,25 +293,79 @@ export const page = String.raw`<!doctype html>
 				<span id="brand-name">내일은 깨백</span>
 			</div>
 			<div class="header-right">
-				<div class="save-status"><span class="save-dot"></span><span>이 브라우저에 자동 저장</span></div>
+				<div class="save-status"><span class="save-dot"></span><span>클라우드에 저장 · 기기 간 공유</span></div>
 				<div class="avatar" aria-label="골프 모임">골</div>
 			</div>
 		</header>
 		<main>
 			<div class="heading">
 				<div>
-					<p class="eyebrow" id="mode-eyebrow">SCREEN HANDICAP · CLUB RECORD</p>
-					<h1 id="page-heading">우리의 라운드를 기록해요</h1>
-					<p class="heading-sub" id="page-subtitle">날짜별로 모아보는 회원들의 스크린 핸디 기록</p>
+					<p class="eyebrow" id="mode-eyebrow">MEMBER HANDICAP · CLUB RANKING</p>
+					<h1 id="page-heading">나의 핸디는</h1>
+					<p class="heading-sub" id="page-subtitle">회원별 평균타수와 라운드 기록을 확인해요</p>
 				</div>
 				<div class="heading-actions">
-					<button class="secondary-button" id="manage-members-button" type="button">회원 관리</button>
+					<button class="secondary-button export-button" id="export-button" type="button"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 13v3h12v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>전체 기록 엑셀 다운로드</button>
 				</div>
 			</div>
-			<nav class="mode-tabs" aria-label="핸디캡 종류">
-				<a class="mode-tab active" href="?mode=screen" data-mode-link="screen" aria-current="page">스크린 핸디</a>
-				<a class="mode-tab" href="?mode=field" data-mode-link="field">필드 핸디</a>
+			<nav class="mode-tabs" aria-label="페이지 선택">
+				<a class="mode-tab active" href="?view=members" data-page-link="members" aria-current="page">회원 핸디</a>
+				<a class="mode-tab" href="?view=rounds&amp;mode=screen" data-page-link="screen">스크린 핸디</a>
+				<a class="mode-tab" href="?view=rounds&amp;mode=field" data-page-link="field">필드 핸디</a>
 			</nav>
+			<section class="member-page" id="member-page" aria-label="회원 핸디">
+				<div class="member-page-heading"><h2>회원 핸디</h2><p>평균타수 순위와 회원별 라운드 기록을 확인하세요.</p></div>
+				<div class="member-filter-bar" aria-label="회원 목록 조건">
+					<div class="member-period" aria-label="기간 설정">
+						<div class="member-period-heading"><h3>기간 설정</h3><p class="member-period-summary" id="member-period-summary" aria-live="polite"></p></div>
+						<div class="member-period-presets" role="group" aria-label="기간 빠른 선택">
+							<button class="member-period-button" type="button" data-member-period="all" aria-pressed="true">전체 기간</button>
+							<button class="member-period-button" type="button" data-member-period="month">최근 1개월</button>
+							<button class="member-period-button" type="button" data-member-period="quarter">최근 3개월</button>
+							<button class="member-period-button" type="button" data-member-period="year">최근 1년</button>
+						</div>
+						<div class="member-period-dates">
+							<div class="field"><label for="member-period-start">시작일</label><input id="member-period-start" type="date" aria-label="기간 시작일"></div>
+							<div class="field"><label for="member-period-end">종료일</label><input id="member-period-end" type="date" aria-label="기간 종료일"></div>
+						</div>
+					</div>
+					<div class="member-attendance-filter">
+						<label for="minimum-attendance">최소 참석 횟수</label>
+						<div class="member-attendance-control"><input id="minimum-attendance" type="number" min="0" step="1" value="0" aria-describedby="member-attendance-message"><span>회 이상</span></div>
+						<p class="member-attendance-message" id="member-attendance-message" aria-live="polite">0이면 참석 횟수 제한이 없습니다.</p>
+					</div>
+				</div>
+				<div class="member-management-grid">
+					<aside class="member-list-panel">
+						<h3 class="member-list-heading">평균타수 낮은 순 회원 목록 <span id="member-list-count"></span></h3>
+						<div class="member-list" id="member-list"></div>
+					</aside>
+					<section class="member-detail-panel">
+						<label class="search-box member-info-search"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.6" stroke="currentColor" stroke-width="1.5"/><path d="m13 13 3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="member-info-search" type="search" placeholder="회원 이름 또는 닉네임 검색" aria-label="회원 정보 검색"></label>
+						<div class="member-info-search-results" id="member-info-search-results" aria-live="polite"></div>
+						<div id="member-profile"></div>
+						<div class="member-stat-grid" id="member-stats"></div>
+						<section class="member-section">
+							<h4>회원 정보</h4>
+							<div class="member-info-edit-grid">
+								<div class="member-nickname-section">
+									<p id="nickname-section-title">회원을 검색해 선택하면 닉네임을 확인하고 수정할 수 있습니다.</p>
+									<div class="nickname-list" id="nickname-list"></div>
+								</div>
+								<form class="region-form" id="region-form" hidden>
+									<div class="field"><label for="member-region">거주 지역</label><input id="member-region" maxlength="50" placeholder="예: 서울 송파구"></div>
+									<button class="secondary-button" type="submit">지역 저장</button>
+								</form>
+							</div>
+						</section>
+						<section class="member-section">
+							<h4>라운드 기록</h4>
+							<div class="history-list" id="member-history"></div>
+						</section>
+					</section>
+				</div>
+			</section>
+			<div id="round-page" hidden>
 			<div class="layout">
 				<aside>
 					<section class="card calendar-card" aria-label="날짜 선택">
@@ -314,7 +406,12 @@ export const page = String.raw`<!doctype html>
 					</section>
 				</div>
 			</div>
+			</div>
 		</main>
+		<footer class="site-footer">
+			<time datetime="2026-12-28">최종 수정일: 2026. 12. 28.</time>
+			<span>© 2026 내일은 깨백 은종진</span>
+		</footer>
 	</div>
 	<div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
 	<dialog id="score-dialog" aria-labelledby="dialog-title">
@@ -329,42 +426,17 @@ export const page = String.raw`<!doctype html>
 			<div class="dialog-footer"><button class="secondary-button" id="cancel-dialog" type="button">취소</button><button class="primary-button" id="submit-button" type="submit">기록 저장</button></div>
 		</form>
 	</dialog>
-	<dialog id="member-dialog" class="member-dialog" aria-labelledby="member-dialog-title">
-		<div class="dialog-head"><h2 id="member-dialog-title">회원 관리</h2><button class="icon-button" id="close-member-dialog" type="button" aria-label="닫기"><svg viewBox="0 0 20 20" fill="none"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
-		<div class="member-management-grid">
-			<aside class="member-list-panel">
-				<h3 class="member-list-heading">평균타수 낮은 순 회원 목록 <span id="member-list-count"></span></h3>
-				<label class="search-box member-search"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.6" stroke="currentColor" stroke-width="1.5"/><path d="m13 13 3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="member-search" type="search" placeholder="이름·닉네임 검색" aria-label="회원 및 닉네임 검색"></label>
-				<div class="member-list" id="member-list"></div>
-			</aside>
-			<section class="member-detail-panel">
-				<div id="member-profile"></div>
-				<div class="member-stat-grid" id="member-stats"></div>
-				<section class="member-section">
-					<h4>닉네임 관리</h4>
-					<div class="member-nickname-section">
-						<p id="nickname-section-title">회원을 선택하거나 새 이름을 입력해 주세요.</p>
-						<div class="nickname-list" id="nickname-list"></div>
-					</div>
-					<form class="nickname-form" id="member-form">
-						<div class="field"><label for="managed-member-name">회원 이름</label><input id="managed-member-name" list="member-options" maxlength="30" placeholder="기존 회원 또는 새 이름" required></div>
-						<div class="field"><label for="nickname-input">새 닉네임</label><input id="nickname-input" maxlength="30" placeholder="닉네임 입력" required></div>
-						<button class="primary-button" type="submit">닉네임 추가</button>
-					</form>
-				</section>
-				<section class="member-section">
-					<h4>라운드 기록</h4>
-					<div class="history-list" id="member-history"></div>
-				</section>
-			</section>
-		</div>
-	</dialog>
 	<datalist id="member-options"></datalist>
 	<script>
 		(function () {
 			"use strict";
-			const IS_FIELD_MODE = new URLSearchParams(window.location.search).get("mode") === "field";
+			const createXlsxWorkbook = ${createXlsxWorkbookSource};
+		const pageParams = new URLSearchParams(window.location.search);
+		const IS_MEMBER_VIEW = pageParams.get("view") === "members" || (!pageParams.has("view") && !pageParams.has("mode"));
+		const IS_FIELD_MODE = pageParams.get("mode") === "field";
+		const HANDICAP_MODE = IS_FIELD_MODE ? "field" : "screen";
 			const STORAGE_KEY = IS_FIELD_MODE ? "field-handicap-scores-v1" : "roundlog-scores-v1";
+			const D1_MIGRATION_KEY = "golf100-d1-migration-v1-" + HANDICAP_MODE;
 			const INITIAL_DATA_KEY = IS_FIELD_MODE ? "field-handicap-initial-data-version" : "roundlog-initial-data-version";
 			const INITIAL_DATA_VERSION = IS_FIELD_MODE ? "field-handicap-empty-v1" : "g-handicap-2026-12-28-v1";
 			const MEMBERS_STORAGE_KEY = "roundlog-members-v1";
@@ -373,13 +445,19 @@ export const page = String.raw`<!doctype html>
 			const INITIAL_RECORDS = IS_FIELD_MODE ? [] : ${initialRecordsJson};
 			const INITIAL_MEMBERS = ${initialMembersJson};
 			const modeName = IS_FIELD_MODE ? "필드" : "스크린";
-			document.title = "내일은 깨백 | " + modeName + " 핸디";
-			document.getElementById("mode-eyebrow").textContent = (IS_FIELD_MODE ? "FIELD" : "SCREEN") + " HANDICAP · CLUB RECORD";
-			document.getElementById("page-heading").textContent = "우리의 라운드를 기록해요";
-			document.getElementById("page-subtitle").textContent = "날짜별로 모아보는 회원들의 " + modeName + " 핸디 기록";
+			document.title = "내일은 깨백 | " + (IS_MEMBER_VIEW ? "회원 핸디" : modeName + " 핸디");
+			document.getElementById("mode-eyebrow").textContent = IS_MEMBER_VIEW
+				? "MEMBER HANDICAP · CLUB RANKING"
+				: (IS_FIELD_MODE ? "FIELD" : "SCREEN") + " HANDICAP · CLUB RECORD";
+			document.getElementById("page-heading").textContent = "나의 핸디는";
+			document.getElementById("page-subtitle").textContent = IS_MEMBER_VIEW
+				? "회원별 평균타수와 라운드 기록을 확인해요"
+				: "날짜별로 모아보는 회원들의 " + modeName + " 핸디 기록";
 			document.getElementById("member-score-label").textContent = modeName + " 타수";
-			document.querySelectorAll("[data-mode-link]").forEach(function (link) {
-				const active = link.dataset.modeLink === (IS_FIELD_MODE ? "field" : "screen");
+			document.getElementById("member-page").hidden = !IS_MEMBER_VIEW;
+			document.getElementById("round-page").hidden = IS_MEMBER_VIEW;
+			document.querySelectorAll("[data-page-link]").forEach(function (link) {
+				const active = link.dataset.pageLink === (IS_MEMBER_VIEW ? "members" : IS_FIELD_MODE ? "field" : "screen");
 				link.classList.toggle("active", active);
 				if (active) link.setAttribute("aria-current", "page");
 				else link.removeAttribute("aria-current");
@@ -391,6 +469,8 @@ export const page = String.raw`<!doctype html>
 			let visibleMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 			let editingId = null;
 			let noticeTimer;
+			let databaseConnected = false;
+			let refreshingDatabase = false;
 
 			function dateKey(date) {
 				return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
@@ -457,22 +537,21 @@ export const page = String.raw`<!doctype html>
 			}
 
 			function renderNicknames() {
-				const name = document.getElementById("managed-member-name").value.trim();
-				const member = memberForNameOrNickname(name);
+				const member = members.find(function (item) { return normalizeName(item.name) === normalizeName(selectedMemberName); });
 				const title = document.getElementById("nickname-section-title");
 				const list = document.getElementById("nickname-list");
-				if (!name) {
-					title.textContent = "회원 이름을 입력하면 등록된 닉네임이 표시됩니다.";
+				if (!member) {
+					title.textContent = "회원을 검색해 선택하면 닉네임을 확인하고 수정할 수 있습니다.";
 					list.innerHTML = "";
 					return;
 				}
-				title.textContent = member ? member.name + "님의 닉네임" : name + " 회원은 아직 등록되지 않았어요.";
-				if (!member || member.nicknames.length === 0) {
+				title.textContent = member.name + "님의 닉네임";
+				if (member.nicknames.length === 0) {
 					list.innerHTML = '<span class="nickname-empty">등록된 닉네임이 없습니다.</span>';
 					return;
 				}
-				list.innerHTML = member.nicknames.map(function (nickname) {
-					return '<span class="nickname-chip">' + escapeHtml(nickname) + '<button type="button" data-remove-nickname="' + escapeHtml(nickname) + '" aria-label="' + escapeHtml(nickname) + ' 닉네임 삭제">×</button></span>';
+				list.innerHTML = member.nicknames.map(function (nickname, index) {
+					return '<form class="nickname-edit-form" data-nickname-index="' + index + '"><div class="field"><label for="nickname-edit-' + index + '">닉네임 ' + (index + 1) + '</label><input id="nickname-edit-' + index + '" name="nickname" maxlength="30" value="' + escapeHtml(nickname) + '" required></div><button class="secondary-button" type="submit">저장</button></form>';
 				}).join("");
 			}
 
@@ -504,32 +583,72 @@ export const page = String.raw`<!doctype html>
 					const stored = localStorage.getItem(MEMBERS_STORAGE_KEY);
 					const parsed = stored === null ? [] : JSON.parse(stored);
 					if (!Array.isArray(parsed) || parsed.some(function (member) {
-						return !member || typeof member.name !== "string" || !Array.isArray(member.nicknames) || member.nicknames.some(function (nickname) { return typeof nickname !== "string"; });
+						return !member || typeof member.name !== "string" || !Array.isArray(member.nicknames) || member.nicknames.some(function (nickname) { return typeof nickname !== "string"; }) || (member.region !== undefined && typeof member.region !== "string");
 					})) {
 						throw new Error("저장된 회원 정보의 형식이 올바르지 않습니다.");
 					}
+					const normalized = parsed.map(function (member) {
+						return { name: member.name, nicknames: member.nicknames, region: typeof member.region === "string" ? member.region : "" };
+					});
 					if (localStorage.getItem(INITIAL_MEMBERS_KEY) !== INITIAL_MEMBERS_VERSION) {
-						const existingByName = new Map(parsed.map(function (member) { return [normalizeName(member.name), member]; }));
+						const existingByName = new Map(normalized.map(function (member) { return [normalizeName(member.name), member]; }));
 						const initialNames = new Set(INITIAL_MEMBERS.map(function (member) { return normalizeName(member.name); }));
 						const merged = INITIAL_MEMBERS.map(function (member) {
 							const existing = existingByName.get(normalizeName(member.name));
-							return { name: member.name, nicknames: uniqueNicknames(member.nicknames.concat(existing ? existing.nicknames : [])) };
+							return {
+								name: member.name,
+								nicknames: uniqueNicknames(member.nicknames.concat(existing ? existing.nicknames : [])),
+								region: existing ? existing.region : "",
+							};
 						});
-						merged.push(...parsed.filter(function (member) { return !initialNames.has(normalizeName(member.name)); }));
+						merged.push(...normalized.filter(function (member) { return !initialNames.has(normalizeName(member.name)); }));
 						localStorage.setItem(MEMBERS_STORAGE_KEY, JSON.stringify(merged));
 						localStorage.setItem(INITIAL_MEMBERS_KEY, INITIAL_MEMBERS_VERSION);
 						return merged;
 					}
-					return parsed;
+					if (parsed.some(function (member) { return typeof member.region !== "string"; })) {
+						localStorage.setItem(MEMBERS_STORAGE_KEY, JSON.stringify(normalized));
+					}
+					return normalized;
 				} catch (error) {
 					showNotice("회원 정보를 불러오지 못했습니다. 브라우저 저장 공간을 확인해 주세요.", true);
 					return [];
 				}
 			}
 
+			async function requestJson(url, options) {
+				const response = await fetch(url, options);
+				let body;
+				try {
+					body = await response.json();
+				} catch {
+					throw new Error("공유 기록 서버의 응답을 읽지 못했습니다.");
+				}
+				if (!response.ok) {
+					const message = body && typeof body.error === "string" ? body.error : "서버 요청에 실패했습니다.";
+					throw new Error(message);
+				}
+				return body;
+			}
+
+			function cacheLocalState() {
+				try {
+					localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+					localStorage.setItem(MEMBERS_STORAGE_KEY, JSON.stringify(members));
+					localStorage.setItem(INITIAL_DATA_KEY, INITIAL_DATA_VERSION);
+					localStorage.setItem(INITIAL_MEMBERS_KEY, INITIAL_MEMBERS_VERSION);
+				} catch (error) {
+					console.warn("공유 기록 로컬 캐시를 갱신하지 못했습니다.", error);
+				}
+			}
+
 			let records = loadRecords();
 			let members = loadMembers();
-			let selectedMemberName = members.length ? members[0].name : "";
+			let selectedMemberName = "";
+			let memberPeriodStart = "";
+			let memberPeriodEnd = "";
+			let activeMemberPeriod = "all";
+			let minimumAttendance = 0;
 			if (records.length && !records.some(function (record) { return record.date === todayKey; })) {
 				selectedDate = records.reduce(function (latest, record) { return record.date > latest ? record.date : latest; }, records[0].date);
 				const latestDate = getDate(selectedDate);
@@ -543,14 +662,91 @@ export const page = String.raw`<!doctype html>
 				});
 			}
 
-			function renderMemberList() {
-				const search = normalizeName(document.getElementById("member-search").value);
+			function recordsForMemberInPeriod(memberName) {
+				if (memberPeriodStart && memberPeriodEnd && memberPeriodStart > memberPeriodEnd) return [];
+				return recordsForMember(memberName).filter(function (record) {
+					return (!memberPeriodStart || record.date >= memberPeriodStart) &&
+						(!memberPeriodEnd || record.date <= memberPeriodEnd);
+				});
+			}
+
+			function subtractCalendarMonths(date, months) {
+				const targetMonth = new Date(date.getFullYear(), date.getMonth() - months, 1);
+				const lastDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate();
+				return new Date(targetMonth.getFullYear(), targetMonth.getMonth(), Math.min(date.getDate(), lastDay));
+			}
+
+			function renderMemberPeriod() {
+				const invalidRange = memberPeriodStart && memberPeriodEnd && memberPeriodStart > memberPeriodEnd;
+				const summary = document.getElementById("member-period-summary");
+				summary.textContent = invalidRange
+					? "시작일은 종료일보다 늦을 수 없습니다."
+					: memberPeriodStart && memberPeriodEnd
+						? memberPeriodStart + " ~ " + memberPeriodEnd
+						: memberPeriodStart
+							? memberPeriodStart + " 이후"
+							: memberPeriodEnd
+								? memberPeriodEnd + "까지"
+								: "전체 기간의 기록을 집계합니다.";
+				summary.classList.toggle("error", Boolean(invalidRange));
+				document.querySelectorAll("[data-member-period]").forEach(function (button) {
+					button.setAttribute("aria-pressed", String(button.dataset.memberPeriod === activeMemberPeriod));
+				});
+			}
+
+			function selectMemberPeriod(period) {
+				memberPeriodStart = "";
+				memberPeriodEnd = "";
+				if (period !== "all") {
+					const months = period === "month" ? 1 : period === "quarter" ? 3 : 12;
+					memberPeriodStart = dateKey(subtractCalendarMonths(today, months));
+					memberPeriodEnd = todayKey;
+				}
+				activeMemberPeriod = period;
+				document.getElementById("member-period-start").value = memberPeriodStart;
+				document.getElementById("member-period-end").value = memberPeriodEnd;
+				renderMemberPeriod();
+				renderMemberList();
+				renderMemberDetails();
+			}
+
+			function updateMemberPeriodFromDates() {
+				memberPeriodStart = document.getElementById("member-period-start").value;
+				memberPeriodEnd = document.getElementById("member-period-end").value;
+				activeMemberPeriod = "custom";
+				renderMemberPeriod();
+				renderMemberList();
+				renderMemberDetails();
+			}
+
+			function updateMinimumAttendance() {
+				const input = document.getElementById("minimum-attendance");
+				const message = document.getElementById("member-attendance-message");
+				const value = Number(input.value);
+				if (!input.value || !Number.isSafeInteger(value) || value < 0) {
+					input.setAttribute("aria-invalid", "true");
+					message.classList.add("error");
+					message.textContent = "0 이상의 정수를 입력해 주세요.";
+					return;
+				}
+				minimumAttendance = value;
+				input.removeAttribute("aria-invalid");
+				message.classList.remove("error");
+				message.textContent = value === 0
+					? "0이면 참석 횟수 제한이 없습니다."
+					: minimumAttendance + "회 이상 참석한 회원만 표시합니다.";
+				renderMemberList();
+			}
+
+			function rankedMembersByAverage() {
 				const rankedMembers = members.map(function (member) {
-					const memberRecords = recordsForMember(member.name);
+					const memberRecords = recordsForMemberInPeriod(member.name);
 					const average = memberRecords.length
 						? memberRecords.reduce(function (sum, record) { return sum + record.score; }, 0) / memberRecords.length
 						: null;
 					return { member: member, rounds: memberRecords.length, average: average, rank: null };
+				}).filter(function (item) {
+					return item.rounds >= minimumAttendance;
 				}).sort(function (left, right) {
 					if (left.average === null && right.average !== null) return 1;
 					if (left.average !== null && right.average === null) return -1;
@@ -564,12 +760,33 @@ export const page = String.raw`<!doctype html>
 					item.rank = currentRank;
 					previousAverage = item.average;
 				});
-				const visibleMembers = rankedMembers.filter(function (item) {
-					return [item.member.name].concat(item.member.nicknames).some(function (value) { return normalizeName(value).includes(search); });
+				return rankedMembers;
+			}
+
+			function renderMemberSearchResults() {
+				const search = normalizeName(document.getElementById("member-info-search").value);
+				const results = document.getElementById("member-info-search-results");
+				if (!search) {
+					results.innerHTML = '<div class="member-search-hint">회원 이름이나 닉네임을 입력해 검색하세요.</div>';
+					return;
+				}
+				const matches = members.filter(function (member) {
+					return [member.name].concat(member.nicknames).some(function (value) { return normalizeName(value).includes(search); });
 				});
-				document.getElementById("member-list-count").textContent = members.length + "명";
-				document.getElementById("member-list").innerHTML = visibleMembers.length
-					? visibleMembers.map(function (item) {
+				results.innerHTML = matches.length
+					? matches.map(function (member) {
+						const nicknames = member.nicknames.length ? member.nicknames.join(" · ") : "닉네임 없음";
+						const selected = normalizeName(member.name) === normalizeName(selectedMemberName);
+						return '<button class="member-info-search-result" type="button" data-search-member="' + escapeHtml(member.name) + '" aria-pressed="' + selected + '"><strong>' + escapeHtml(member.name) + '</strong><small>' + escapeHtml(nicknames) + "</small></button>";
+					}).join("")
+					: '<div class="member-empty">검색 결과가 없습니다.</div>';
+			}
+
+			function renderMemberList() {
+				const rankedMembers = rankedMembersByAverage();
+				document.getElementById("member-list-count").textContent = rankedMembers.length + "명";
+				document.getElementById("member-list").innerHTML = rankedMembers.length
+					? rankedMembers.map(function (item) {
 						const member = item.member;
 						const nicknameText = member.nicknames.length ? member.nicknames.join(" · ") : "닉네임 없음";
 						const selected = normalizeName(member.name) === normalizeName(selectedMemberName);
@@ -581,7 +798,7 @@ export const page = String.raw`<!doctype html>
 						const rankLabel = item.rank === null ? "기록 없음" : "평균타수 " + item.rank + "위";
 						return '<button class="member-list-item' + (selected ? " selected" : "") + '" type="button" data-select-member="' + escapeHtml(member.name) + '" aria-pressed="' + selected + '"><span class="member-list-info"><strong><span class="member-rank' + rankClass + '" aria-label="' + rankLabel + '">' + rankText + "</span>" + escapeHtml(member.name) + "</strong><small>" + escapeHtml(nicknameText) + '</small></span><span class="member-list-meta"><strong class="stat-over-par ' + averageClass + '">' + average + "</strong><small>" + detail + "</small></span></button>";
 					}).join("")
-					: '<div class="member-empty">검색 결과가 없습니다.</div>';
+					: '<div class="member-empty">조건에 맞는 회원이 없습니다.</div>';
 			}
 
 			function renderMemberDetails() {
@@ -589,19 +806,24 @@ export const page = String.raw`<!doctype html>
 				const profile = document.getElementById("member-profile");
 				const stats = document.getElementById("member-stats");
 				const history = document.getElementById("member-history");
+				const regionForm = document.getElementById("region-form");
 				if (!member) {
-					profile.innerHTML = '<div class="member-empty">목록에서 회원을 선택하거나 새 회원 이름을 입력해 주세요.</div>';
+					profile.innerHTML = '<div class="member-empty">회원 목록에서 선택하거나 오른쪽 검색창에서 회원을 검색해 주세요.</div>';
 					stats.innerHTML = "";
+					document.getElementById("member-region").value = "";
+					regionForm.hidden = true;
 					history.innerHTML = '<div class="member-empty">회원별 라운드 기록이 여기에 표시됩니다.</div>';
 					return;
 				}
-				const memberRecords = recordsForMember(member.name);
+				regionForm.hidden = false;
+				document.getElementById("member-region").value = member.region || "";
+				const memberRecords = recordsForMemberInPeriod(member.name);
 				const total = memberRecords.reduce(function (sum, record) { return sum + record.score; }, 0);
 				const average = memberRecords.length ? total / memberRecords.length : null;
 				const best = memberRecords.length ? Math.min.apply(null, memberRecords.map(function (record) { return record.score; })) : null;
 				const highest = memberRecords.length ? Math.max.apply(null, memberRecords.map(function (record) { return record.score; })) : null;
-				profile.innerHTML = '<div class="member-profile"><h3>' + escapeHtml(member.name) + '</h3><p>' + member.nicknames.length + "개 닉네임 · " + memberRecords.length + "회 라운드</p></div>";
-				stats.innerHTML = '<div class="member-stat"><p>라운드 수</p><strong>' + memberRecords.length + '회</strong><small>전체 기록</small></div>'
+				profile.innerHTML = '<div class="member-profile"><h3>' + escapeHtml(member.name) + '</h3><p>' + escapeHtml(member.region || "지역 미등록") + " · " + member.nicknames.length + "개 닉네임 · " + memberRecords.length + "회 라운드</p></div>";
+				stats.innerHTML = '<div class="member-stat"><p>라운드 수</p><strong>' + memberRecords.length + '회</strong><small>선택 기간 기록</small></div>'
 					+ '<div class="member-stat"><p>평균 오버파</p><strong class="stat-over-par ' + (average === null ? "" : overParClass(average)) + '">' + (average === null ? "—" : formatOverPar(average)) + '</strong><small>' + (average === null ? "총타수 없음" : "PAR · " + formatTotalScore(average) + "타") + "</small></div>"
 					+ '<div class="member-stat"><p>베스트 오버파</p><strong class="stat-over-par ' + (best === null ? "" : overParClass(best)) + '">' + (best === null ? "—" : formatOverPar(best)) + '</strong><small>' + (best === null ? "기록 없음" : formatTotalScore(best) + "타") + "</small></div>"
 					+ '<div class="member-stat"><p>최고 오버파</p><strong class="stat-over-par ' + (highest === null ? "" : overParClass(highest)) + '">' + (highest === null ? "—" : formatOverPar(highest)) + '</strong><small>' + (highest === null ? "기록 없음" : formatTotalScore(highest) + "타") + "</small></div>";
@@ -613,23 +835,140 @@ export const page = String.raw`<!doctype html>
 					: '<div class="member-empty">아직 라운드 기록이 없습니다.</div>';
 			}
 
-			function saveRecords() {
+			async function saveRecord(record) {
 				try {
-					localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+					await requestJson("/api/records", {
+						method: "PUT",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ mode: HANDICAP_MODE, record: record }),
+					});
 					return true;
 				} catch (error) {
-					showNotice("저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.", true);
+					showNotice("클라우드에 기록을 저장하지 못했습니다. " + error.message, true);
 					return false;
 				}
 			}
 
-			function saveMembers() {
+			async function removeRecordFromDatabase(id) {
 				try {
-					localStorage.setItem(MEMBERS_STORAGE_KEY, JSON.stringify(members));
+					await requestJson("/api/records?mode=" + HANDICAP_MODE + "&id=" + encodeURIComponent(id), {
+						method: "DELETE",
+					});
 					return true;
 				} catch (error) {
-					showNotice("회원 정보를 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.", true);
+					showNotice("클라우드에서 기록을 삭제하지 못했습니다. " + error.message, true);
 					return false;
+				}
+			}
+
+			async function saveMember(member) {
+				try {
+					await requestJson("/api/members", {
+						method: "PUT",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(member),
+					});
+					cacheLocalState();
+					return true;
+				} catch (error) {
+					showNotice("클라우드에 회원 정보를 저장하지 못했습니다. " + error.message, true);
+					return false;
+				}
+			}
+
+			function validateRemoteState(state) {
+				if (
+					!state ||
+					!Array.isArray(state.records) ||
+					!Array.isArray(state.members) ||
+					state.records.some(function (record) {
+						return !record || typeof record.id !== "string" || typeof record.date !== "string" || typeof record.name !== "string" || typeof record.course !== "string" || !Number.isInteger(record.score);
+					}) ||
+					state.members.some(function (member) {
+						return !member || typeof member.name !== "string" || !Array.isArray(member.nicknames) || member.nicknames.some(function (nickname) { return typeof nickname !== "string"; }) || typeof member.region !== "string";
+					})
+				) {
+					throw new Error("서버의 공유 기록 형식이 올바르지 않습니다.");
+				}
+				return state;
+			}
+
+			function applyRemoteState(state, selectLatestDate) {
+				records = state.records;
+				members = state.members;
+				cacheLocalState();
+				if (selectedMemberName && !members.some(function (member) { return normalizeName(member.name) === normalizeName(selectedMemberName); })) {
+					selectedMemberName = "";
+				}
+				if (selectLatestDate && records.length) {
+					selectedDate = records.some(function (record) { return record.date === todayKey; })
+						? todayKey
+						: records.reduce(function (latest, record) { return record.date > latest ? record.date : latest; }, records[0].date);
+					const latestDate = getDate(selectedDate);
+					visibleMonth = new Date(latestDate.getFullYear(), latestDate.getMonth(), 1);
+				}
+				renderMemberOptions();
+				renderNicknames();
+				renderMemberList();
+				renderMemberSearchResults();
+				renderMemberDetails();
+				render();
+			}
+
+			async function synchronizeWithDatabase() {
+				const main = document.querySelector("main");
+				main.setAttribute("aria-busy", "true");
+				try {
+					await requestJson("/api/data?mode=" + HANDICAP_MODE);
+					if (localStorage.getItem(D1_MIGRATION_KEY) !== "complete") {
+						const localRecordIds = new Set(records.map(function (record) { return record.id; }));
+						const deletedRecordIds = HANDICAP_MODE === "screen" && localStorage.getItem(INITIAL_DATA_KEY) === INITIAL_DATA_VERSION
+							? INITIAL_RECORDS.filter(function (record) { return !localRecordIds.has(record.id); }).map(function (record) { return record.id; })
+							: [];
+						await requestJson("/api/migrate", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								mode: HANDICAP_MODE,
+								records: records,
+								members: members,
+								deletedRecordIds: deletedRecordIds,
+							}),
+						});
+						try {
+							localStorage.setItem(D1_MIGRATION_KEY, "complete");
+						} catch (error) {
+							console.warn("로컬 이전 완료 표시를 저장하지 못했습니다.", error);
+						}
+					}
+
+					const state = validateRemoteState(await requestJson("/api/data?mode=" + HANDICAP_MODE));
+					applyRemoteState(state, true);
+					databaseConnected = true;
+					main.removeAttribute("aria-busy");
+				} catch (error) {
+					showNotice("공유 기록을 불러오지 못했습니다. " + error.message, true);
+				}
+			}
+
+			async function refreshSharedState() {
+				if (!databaseConnected || refreshingDatabase) return;
+				refreshingDatabase = true;
+				try {
+					const state = validateRemoteState(await requestJson("/api/data?mode=" + HANDICAP_MODE));
+					const latestKnownDate = records.reduce(function (latest, record) {
+						return record.date > latest ? record.date : latest;
+					}, "");
+					const wasViewingLatestDate = Boolean(latestKnownDate) && selectedDate === latestKnownDate;
+					const previousState = JSON.stringify([records, members]);
+					applyRemoteState(state, wasViewingLatestDate);
+					if (JSON.stringify([records, members]) !== previousState) {
+						showNotice("다른 기기에서 공유 기록이 업데이트됐어요.");
+					}
+				} catch (error) {
+					showNotice("공유 기록을 새로고침하지 못했습니다. " + error.message, true);
+				} finally {
+					refreshingDatabase = false;
 				}
 			}
 
@@ -727,6 +1066,61 @@ export const page = String.raw`<!doctype html>
 				document.getElementById("member-name").focus();
 			}
 
+			async function readExportRecords(mode) {
+				const state = await requestJson("/api/data?mode=" + mode);
+				if (!state || !Array.isArray(state.records)) {
+					throw new Error("서버에서 기록 목록을 확인할 수 없습니다.");
+				}
+				return state.records;
+			}
+
+			async function exportAllRecords() {
+				try {
+					const headers = ["라운드 날짜", "회원명", "닉네임", "골프장", "총타수", "오버파"];
+					function exportRows(sourceRecords) {
+						const rows = sourceRecords.slice().sort(function (left, right) {
+							return left.date.localeCompare(right.date) || left.name.localeCompare(right.name, "ko");
+						}).map(function (record) {
+							const member = memberForNameOrNickname(record.name);
+							return [
+								record.date,
+								member ? member.name : record.name,
+								member ? member.nicknames.join(", ") : "",
+								record.course || "",
+								record.score,
+								formatOverPar(record.score),
+							];
+						});
+						return [headers].concat(rows);
+					}
+					const [screenRecords, fieldRecords] = await Promise.all([
+						readExportRecords("screen"),
+						readExportRecords("field"),
+					]);
+					const screenRows = exportRows(screenRecords);
+					const fieldRows = exportRows(fieldRecords);
+					const workbook = createXlsxWorkbook([
+						{ name: "스크린 핸디", rows: screenRows },
+						{ name: "필드 핸디", rows: fieldRows },
+					]);
+					const blob = new Blob([workbook], {
+						type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+					});
+					const downloadLink = document.createElement("a");
+					const url = URL.createObjectURL(blob);
+					downloadLink.href = url;
+					downloadLink.download = "내일은깨백_전체기록_" + dateKey(new Date()) + ".xlsx";
+					document.body.appendChild(downloadLink);
+					downloadLink.click();
+					downloadLink.remove();
+					window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+					showNotice("스크린·필드 전체 기록을 엑셀 파일로 내려받았어요.");
+				} catch (error) {
+					showNotice("엑셀 내보내기에 실패했습니다. " + error.message, true);
+				}
+			}
+
+			document.getElementById("export-button").addEventListener("click", exportAllRecords);
 			document.getElementById("previous-month").addEventListener("click", function () {
 				visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1);
 				renderCalendar();
@@ -749,28 +1143,37 @@ export const page = String.raw`<!doctype html>
 				render();
 			});
 			document.getElementById("date-add-button").addEventListener("click", function () { openDialog(null); });
-			document.getElementById("manage-members-button").addEventListener("click", function () {
-				selectedMemberName = members.length ? members[0].name : "";
-				document.getElementById("managed-member-name").value = selectedMemberName;
-				document.getElementById("nickname-input").value = "";
-				document.getElementById("member-search").value = "";
-				renderMemberOptions();
+			document.getElementById("close-dialog").addEventListener("click", function () { document.getElementById("score-dialog").close(); });
+			document.getElementById("cancel-dialog").addEventListener("click", function () { document.getElementById("score-dialog").close(); });
+			document.getElementById("minimum-attendance").addEventListener("input", updateMinimumAttendance);
+			document.getElementById("member-info-search").addEventListener("input", function () {
+				selectedMemberName = "";
+				renderMemberSearchResults();
 				renderNicknames();
 				renderMemberList();
 				renderMemberDetails();
-				document.getElementById("member-dialog").showModal();
-				document.getElementById("managed-member-name").focus();
 			});
-			document.getElementById("close-dialog").addEventListener("click", function () { document.getElementById("score-dialog").close(); });
-			document.getElementById("cancel-dialog").addEventListener("click", function () { document.getElementById("score-dialog").close(); });
-			document.getElementById("close-member-dialog").addEventListener("click", function () { document.getElementById("member-dialog").close(); });
-			document.getElementById("member-search").addEventListener("input", renderMemberList);
+			document.getElementById("member-info-search-results").addEventListener("click", function (event) {
+				const button = event.target.closest("[data-search-member]");
+				if (!button) return;
+				selectedMemberName = button.dataset.searchMember;
+				document.getElementById("member-info-search").value = "";
+				renderMemberSearchResults();
+				renderNicknames();
+				renderMemberList();
+				renderMemberDetails();
+			});
+			document.querySelectorAll("[data-member-period]").forEach(function (button) {
+				button.addEventListener("click", function () { selectMemberPeriod(button.dataset.memberPeriod); });
+			});
+			document.getElementById("member-period-start").addEventListener("input", updateMemberPeriodFromDates);
+			document.getElementById("member-period-end").addEventListener("input", updateMemberPeriodFromDates);
 			document.getElementById("member-list").addEventListener("click", function (event) {
 				const button = event.target.closest("[data-select-member]");
 				if (!button) return;
 				selectedMemberName = button.dataset.selectMember;
-				document.getElementById("managed-member-name").value = selectedMemberName;
-				document.getElementById("nickname-input").value = "";
+				document.getElementById("member-info-search").value = "";
+				renderMemberSearchResults();
 				renderNicknames();
 				renderMemberList();
 				renderMemberDetails();
@@ -781,76 +1184,77 @@ export const page = String.raw`<!doctype html>
 				const record = records.find(function (item) { return item.id === button.dataset.editRound; });
 				if (record) openDialog(record);
 			});
-			document.getElementById("managed-member-name").addEventListener("input", function () {
-				const match = memberForNameOrNickname(document.getElementById("managed-member-name").value);
-				selectedMemberName = match ? match.name : document.getElementById("managed-member-name").value.trim();
-				renderNicknames();
-				renderMemberList();
-				renderMemberDetails();
-			});
-			document.getElementById("member-form").addEventListener("submit", function (event) {
+			document.getElementById("region-form").addEventListener("submit", async function (event) {
 				event.preventDefault();
-				const memberInput = document.getElementById("managed-member-name").value.trim();
-				const nickname = document.getElementById("nickname-input").value.trim();
-				const existingMember = memberForNameOrNickname(memberInput);
-				const name = existingMember ? existingMember.name : memberInput;
-				if (!name || !nickname) {
-					showNotice("회원 이름과 닉네임을 입력해 주세요.", true);
+				const member = members.find(function (item) { return normalizeName(item.name) === normalizeName(selectedMemberName); });
+				if (!member) {
+					showNotice("지역을 저장할 회원을 먼저 선택해 주세요.", true);
 					return;
 				}
-				if (normalizeName(name) === normalizeName(nickname)) {
+				const region = document.getElementById("member-region").value.trim();
+				const previousMembers = members;
+				members = members.map(function (item) {
+					return item === member ? { name: item.name, nicknames: item.nicknames, region: region } : item;
+				});
+				const updatedMember = members.find(function (item) { return normalizeName(item.name) === normalizeName(member.name); });
+				if (!await saveMember(updatedMember)) {
+					members = previousMembers;
+					return;
+				}
+				renderMemberDetails();
+				showNotice("거주 지역을 저장했어요.");
+			});
+			document.getElementById("nickname-list").addEventListener("submit", async function (event) {
+				const form = event.target.closest("[data-nickname-index]");
+				if (!form) return;
+				event.preventDefault();
+				const member = members.find(function (item) { return normalizeName(item.name) === normalizeName(selectedMemberName); });
+				if (!member) return;
+				const nicknameIndex = Number(form.dataset.nicknameIndex);
+				const nicknameInput = form.querySelector('input[name="nickname"]');
+				const nickname = nicknameInput.value.trim();
+				if (!Number.isInteger(nicknameIndex) || nicknameIndex < 0 || nicknameIndex >= member.nicknames.length) {
+					showNotice("수정할 닉네임을 찾을 수 없습니다.", true);
+					return;
+				}
+				if (!nickname) {
+					showNotice("닉네임을 입력해 주세요.", true);
+					return;
+				}
+				if (normalizeName(member.name) === normalizeName(nickname)) {
 					showNotice("회원 이름과 다른 닉네임을 입력해 주세요.", true);
 					return;
 				}
-				if (existingMember && existingMember.nicknames.some(function (item) { return normalizeName(item) === normalizeName(nickname); })) {
+				if (member.nicknames.some(function (item, index) { return index !== nicknameIndex && normalizeName(item) === normalizeName(nickname); })) {
 					showNotice("이미 등록된 닉네임입니다.", true);
 					return;
 				}
 				const nicknameOwner = memberForNameOrNickname(nickname);
-				if (nicknameOwner && nicknameOwner !== existingMember) {
+				if (nicknameOwner && nicknameOwner !== member) {
 					showNotice("다른 회원이 사용 중인 이름 또는 닉네임입니다.", true);
 					return;
 				}
-				const previousMembers = members;
-				members = existingMember
-					? members.map(function (member) { return member === existingMember ? { name: member.name, nicknames: member.nicknames.concat(nickname) } : member; })
-					: members.concat({ name: name, nicknames: [nickname] });
-				if (!saveMembers()) {
-					members = previousMembers;
-					return;
-				}
-				selectedMemberName = name;
-				document.getElementById("managed-member-name").value = name;
-				document.getElementById("nickname-input").value = "";
-				renderMemberOptions();
-				renderNicknames();
-				renderMemberList();
-				renderMemberDetails();
-				renderRecords();
-				showNotice(existingMember ? "닉네임을 추가했어요." : "새 회원과 닉네임을 등록했어요.");
-			});
-			document.getElementById("nickname-list").addEventListener("click", function (event) {
-				const button = event.target.closest("[data-remove-nickname]");
-				if (!button) return;
-				const member = memberForNameOrNickname(document.getElementById("managed-member-name").value);
-				if (!member) return;
-				const nickname = button.dataset.removeNickname;
+				if (nickname === member.nicknames[nicknameIndex]) return;
 				const previousMembers = members;
 				members = members.map(function (item) {
-					return item === member ? { name: item.name, nicknames: item.nicknames.filter(function (value) { return normalizeName(value) !== normalizeName(nickname); }) } : item;
+					return item === member
+						? { name: item.name, nicknames: item.nicknames.map(function (value, index) { return index === nicknameIndex ? nickname : value; }), region: item.region }
+						: item;
 				});
-				if (!saveMembers()) {
+				const updatedMember = members.find(function (item) { return normalizeName(item.name) === normalizeName(member.name); });
+				if (!await saveMember(updatedMember)) {
 					members = previousMembers;
 					return;
 				}
 				renderNicknames();
 				renderMemberList();
+				renderMemberSearchResults();
 				renderMemberDetails();
 				renderRecords();
-				showNotice("닉네임을 삭제했어요.");
+				showNotice("닉네임을 수정했어요.");
 			});
 			document.getElementById("search-input").addEventListener("input", renderRecords);
-			document.getElementById("score-form").addEventListener("submit", function (event) {
+			document.getElementById("score-form").addEventListener("submit", async function (event) {
 				event.preventDefault();
 				const name = canonicalMemberName(document.getElementById("member-name").value);
 				const date = document.getElementById("member-date").value;
@@ -860,32 +1264,40 @@ export const page = String.raw`<!doctype html>
 					showNotice("회원 이름, 라운드 날짜와 40~180 사이의 점수를 입력해 주세요.", true);
 					return;
 				}
-				if (editingId) {
-					const record = records.find(function (item) { return item.id === editingId; });
-					if (!record) {
+				const isEditing = Boolean(editingId);
+				let record;
+				if (isEditing) {
+					const existingRecord = records.find(function (item) { return item.id === editingId; });
+					if (!existingRecord) {
 						showNotice("수정할 기록을 찾을 수 없습니다.", true);
 						document.getElementById("score-dialog").close();
 						return;
 					}
-					record.name = name;
-					record.date = date;
-					record.course = course;
-					record.score = score;
+					record = { id: existingRecord.id, date: date, name: name, course: course, score: score };
 				} else {
-					records.push({ id: crypto.randomUUID(), date: date, name: name, course: course, score: score });
+					record = { id: crypto.randomUUID(), date: date, name: name, course: course, score: score };
 				}
-				if (saveRecords()) showNotice(editingId ? "기록을 수정했어요." : "새 기록을 저장했어요.");
+				const submitButton = document.getElementById("submit-button");
+				submitButton.disabled = true;
+				const saved = await saveRecord(record);
+				submitButton.disabled = false;
+				if (!saved) return;
+				records = isEditing
+					? records.map(function (item) { return item.id === record.id ? record : item; })
+					: records.concat(record);
+				cacheLocalState();
+				showNotice(isEditing ? "기록을 수정했어요." : "새 기록을 저장했어요.");
 				selectedDate = date;
 				const updatedDate = getDate(selectedDate);
 				visibleMonth = new Date(updatedDate.getFullYear(), updatedDate.getMonth(), 1);
 				document.getElementById("score-dialog").close();
 				render();
-				if (document.getElementById("member-dialog").open) {
+				if (IS_MEMBER_VIEW) {
 					renderMemberList();
 					renderMemberDetails();
 				}
 			});
-			document.getElementById("records-content").addEventListener("click", function (event) {
+			document.getElementById("records-content").addEventListener("click", async function (event) {
 				const button = event.target.closest("[data-action]");
 				if (!button) return;
 				if (button.dataset.action === "add") {
@@ -897,14 +1309,30 @@ export const page = String.raw`<!doctype html>
 				if (button.dataset.action === "edit") {
 					openDialog(record);
 				} else if (button.dataset.action === "delete" && window.confirm(record.name + "님의 " + record.score + "타 기록을 삭제할까요?")) {
+					if (!await removeRecordFromDatabase(record.id)) return;
 					records = records.filter(function (item) { return item.id !== record.id; });
-					if (saveRecords()) showNotice("기록을 삭제했어요.");
+					cacheLocalState();
+					showNotice("기록을 삭제했어요.");
 					render();
+					if (IS_MEMBER_VIEW) {
+						renderMemberList();
+						renderMemberDetails();
+					}
 				}
 			});
 
 			renderMemberOptions();
+			renderNicknames();
+			renderMemberPeriod();
+			renderMemberList();
+			renderMemberSearchResults();
+			renderMemberDetails();
 			render();
+			document.addEventListener("visibilitychange", function () {
+				if (document.visibilityState === "visible") void refreshSharedState();
+			});
+			window.addEventListener("focus", function () { void refreshSharedState(); });
+			void synchronizeWithDatabase();
 		})();
 	</script>
 </body>
