@@ -1,5 +1,14 @@
-import { deleteRecord, migrateLocalData, readState, saveMember, saveRecord } from "./database";
-import type { ClubMember, HandicapMode, RoundRecord } from "./database";
+import {
+	createMember,
+	deleteRecord,
+	migrateLocalData,
+	readRetiredMembers,
+	readState,
+	saveMember,
+	saveRecord,
+	setMemberRetired,
+} from "./database";
+import type { ClubMember, HandicapMode, MemberGender, RoundRecord } from "./database";
 
 class ApiError extends Error {
 	constructor(
@@ -20,6 +29,16 @@ type MigrationRequest = {
 type SaveRecordRequest = {
 	mode: HandicapMode;
 	record: RoundRecord;
+};
+
+type MemberRetirementRequest = {
+	name: string;
+	retired: boolean;
+};
+
+type ParsedMember = {
+	member: ClubMember;
+	genderProvided: boolean;
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -94,13 +113,18 @@ function isValidNickname(value: unknown): value is string {
 	return typeof value === "string" && value.trim().length > 0 && value.length <= 30;
 }
 
-function parseMember(value: unknown): ClubMember {
+function isMemberGender(value: unknown): value is MemberGender {
+	return value === "male" || value === "female" || value === "unknown";
+}
+
+function parseMemberPayload(value: unknown): ParsedMember {
 	if (!isObject(value)) {
 		throw new ApiError(400, "회원 정보 형식이 올바르지 않습니다.");
 	}
 	const name: unknown = propertyDescriptor(value, "name")?.value;
 	const rawNicknames: unknown = propertyDescriptor(value, "nicknames")?.value;
 	const region: unknown = propertyDescriptor(value, "region")?.value;
+	const gender: unknown = propertyDescriptor(value, "gender")?.value;
 	if (
 		typeof name !== "string" ||
 		name.trim().length === 0 ||
@@ -109,7 +133,8 @@ function parseMember(value: unknown): ClubMember {
 		rawNicknames.length > 50 ||
 		!rawNicknames.every(isValidNickname) ||
 		(region !== undefined && typeof region !== "string") ||
-		(typeof region === "string" && region.length > 50)
+		(typeof region === "string" && region.length > 50) ||
+		(gender !== undefined && !isMemberGender(gender))
 	) {
 		throw new ApiError(400, "회원 정보 값이 유효하지 않습니다.");
 	}
@@ -121,10 +146,18 @@ function parseMember(value: unknown): ClubMember {
 		nicknames.push(nickname);
 	}
 	return {
-		name: name.trim(),
-		nicknames,
-		region: typeof region === "string" ? region.trim() : "",
+		member: {
+			name: name.trim(),
+			nicknames,
+			region: typeof region === "string" ? region.trim() : "",
+			gender: isMemberGender(gender) ? gender : "unknown",
+		},
+		genderProvided: gender !== undefined,
 	};
+}
+
+function parseMember(value: unknown): ClubMember {
+	return parseMemberPayload(value).member;
 }
 
 function parseMigrationRequest(value: unknown): MigrationRequest {
@@ -173,6 +206,23 @@ function parseSaveRecordRequest(value: unknown): SaveRecordRequest {
 	};
 }
 
+function parseMemberRetirementRequest(value: unknown): MemberRetirementRequest {
+	if (!isObject(value)) {
+		throw new ApiError(400, "회원 탈퇴 상태 변경 요청이 필요합니다.");
+	}
+	const name: unknown = propertyDescriptor(value, "name")?.value;
+	const retired: unknown = propertyDescriptor(value, "retired")?.value;
+	if (
+		typeof name !== "string" ||
+		name.trim().length === 0 ||
+		name.length > 30 ||
+		typeof retired !== "boolean"
+	) {
+		throw new ApiError(400, "회원 탈퇴 상태 값이 유효하지 않습니다.");
+	}
+	return { name: name.trim(), retired };
+}
+
 async function readJson<T>(request: Request, parse: (value: unknown) => T): Promise<T> {
 	let value: unknown;
 	try {
@@ -216,7 +266,9 @@ export async function handleApiRequest(request: Request, database: D1Database): 
 		if (url.pathname === "/api/records") {
 			if (request.method === "PUT") {
 				const body = await readJson(request, parseSaveRecordRequest);
-				await saveRecord(database, body.mode, body.record);
+				if (!(await saveRecord(database, body.mode, body.record))) {
+					throw new ApiError(409, "탈퇴 회원에게 새 라운드 기록을 추가할 수 없습니다.");
+				}
 				return jsonResponse({ ok: true });
 			}
 			if (request.method === "DELETE") {
@@ -231,12 +283,37 @@ export async function handleApiRequest(request: Request, database: D1Database): 
 			return methodNotAllowed();
 		}
 
+		if (url.pathname === "/api/members/retired") {
+			if (request.method !== "GET") {
+				return methodNotAllowed();
+			}
+			return jsonResponse(await readRetiredMembers(database));
+		}
+
+		if (url.pathname === "/api/members/retirement") {
+			if (request.method !== "PATCH") {
+				return methodNotAllowed();
+			}
+			const retirement = await readJson(request, parseMemberRetirementRequest);
+			if (!(await setMemberRetired(database, retirement.name, retirement.retired))) {
+				throw new ApiError(404, "회원을 찾을 수 없습니다.");
+			}
+			return jsonResponse({ ok: true });
+		}
+
 		if (url.pathname === "/api/members") {
+			if (request.method === "POST") {
+				const member = await readJson(request, parseMember);
+				if (!(await createMember(database, member))) {
+					throw new ApiError(409, "이미 사용 중인 회원 이름 또는 닉네임입니다.");
+				}
+				return jsonResponse({ ok: true }, 201);
+			}
 			if (request.method !== "PUT") {
 				return methodNotAllowed();
 			}
-			const member = await readJson(request, parseMember);
-			await saveMember(database, member);
+			const payload = await readJson(request, parseMemberPayload);
+			await saveMember(database, payload.member, payload.genderProvided);
 			return jsonResponse({ ok: true });
 		}
 

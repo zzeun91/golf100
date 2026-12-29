@@ -2,6 +2,7 @@ import { initialMembers } from "./initial-members";
 import { initialRecords } from "./initial-records";
 
 export type HandicapMode = "screen" | "field";
+export type MemberGender = "male" | "female" | "unknown";
 
 export type RoundRecord = {
 	id: string;
@@ -15,10 +16,11 @@ export type ClubMember = {
 	name: string;
 	nicknames: Array<string>;
 	region: string;
+	gender: MemberGender;
 };
 
 type RoundRow = RoundRecord & { mode: HandicapMode };
-type MemberRow = { name: string; nicknames_json: string; region: string };
+type MemberRow = { name: string; nicknames_json: string; region: string; gender: MemberGender };
 
 const recordSeedVersion = "g-handicap-2026-12-28-v1";
 const memberSeedVersion = "g-handicap-members-2026-12-28-v1";
@@ -111,7 +113,9 @@ export async function readState(
 			.bind(mode)
 			.all<RoundRow>(),
 		database
-			.prepare("SELECT name, nicknames_json, region FROM members ORDER BY name")
+			.prepare(
+				"SELECT name, nicknames_json, region, gender FROM members WHERE status = 'active' ORDER BY name",
+			)
 			.all<MemberRow>(),
 	]);
 
@@ -127,8 +131,37 @@ export async function readState(
 			name: member.name,
 			nicknames: parseNicknames(member.nicknames_json),
 			region: member.region,
+			gender: member.gender,
 		})),
 	};
+}
+
+export async function readRetiredMembers(database: D1Database): Promise<Array<ClubMember>> {
+	await seedInitialData(database);
+	const result = await database
+		.prepare(
+			"SELECT name, nicknames_json, region, gender FROM members WHERE status = 'retired' ORDER BY name",
+		)
+		.all<MemberRow>();
+	return result.results.map((member) => ({
+		name: member.name,
+		nicknames: parseNicknames(member.nicknames_json),
+		region: member.region,
+		gender: member.gender,
+	}));
+}
+
+export async function setMemberRetired(
+	database: D1Database,
+	name: string,
+	retired: boolean,
+): Promise<boolean> {
+	await seedInitialData(database);
+	const result = await database
+		.prepare("UPDATE members SET status = ? WHERE name = ?")
+		.bind(retired ? "retired" : "active", name)
+		.run();
+	return result.meta.changes > 0;
 }
 
 export async function migrateLocalData(
@@ -201,13 +234,23 @@ export async function migrateLocalData(
 		const baseline = initialMembersByName.get(member.name);
 		if (baseline) {
 			const baselineNicknames = JSON.stringify(baseline.nicknames);
-			if (JSON.stringify(member.nicknames) !== baselineNicknames || member.region !== "") {
+			if (
+				JSON.stringify(member.nicknames) !== baselineNicknames ||
+				member.region !== "" ||
+				member.gender !== "unknown"
+			) {
 				statements.push(
 					database
 						.prepare(
-							"UPDATE members SET nicknames_json = ?, region = ? WHERE name = ? AND nicknames_json = ? AND region = ''",
+							"UPDATE members SET nicknames_json = ?, region = ?, gender = ? WHERE name = ? AND nicknames_json = ? AND region = '' AND gender = 'unknown'",
 						)
-						.bind(JSON.stringify(member.nicknames), member.region, member.name, baselineNicknames),
+						.bind(
+							JSON.stringify(member.nicknames),
+							member.region,
+							member.gender,
+							member.name,
+							baselineNicknames,
+						),
 				);
 			}
 			continue;
@@ -215,8 +258,10 @@ export async function migrateLocalData(
 
 		statements.push(
 			database
-				.prepare("INSERT OR IGNORE INTO members (name, nicknames_json, region) VALUES (?, ?, ?)")
-				.bind(member.name, JSON.stringify(member.nicknames), member.region),
+				.prepare(
+					"INSERT OR IGNORE INTO members (name, nicknames_json, region, gender) VALUES (?, ?, ?, ?)",
+				)
+				.bind(member.name, JSON.stringify(member.nicknames), member.region, member.gender),
 		);
 	}
 
@@ -227,14 +272,33 @@ export async function saveRecord(
 	database: D1Database,
 	mode: HandicapMode,
 	record: RoundRecord,
-): Promise<void> {
+): Promise<boolean> {
 	await seedInitialData(database);
+	const retiredRows = await database
+		.prepare("SELECT name, nicknames_json FROM members WHERE status = 'retired'")
+		.all<{ name: string; nicknames_json: string }>();
+	const retiredIdentifiers = new Set(
+		retiredRows.results
+			.flatMap((member) => [member.name, ...parseNicknames(member.nicknames_json)])
+			.map((value) => value.trim().toLocaleLowerCase("ko")),
+	);
+	const normalizedName = record.name.trim().toLocaleLowerCase("ko");
+	if (retiredIdentifiers.has(normalizedName)) {
+		const existing = await database
+			.prepare("SELECT name FROM round_records WHERE id = ? AND mode = ?")
+			.bind(record.id, mode)
+			.first<{ name: string }>();
+		if (!existing || !retiredIdentifiers.has(existing.name.trim().toLocaleLowerCase("ko"))) {
+			return false;
+		}
+	}
 	await database
 		.prepare(
 			"INSERT INTO round_records (id, mode, date, name, course, score) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET mode = excluded.mode, date = excluded.date, name = excluded.name, course = excluded.course, score = excluded.score",
 		)
 		.bind(record.id, mode, record.date, record.name, record.course, record.score)
 		.run();
+	return true;
 }
 
 export async function deleteRecord(
@@ -249,12 +313,52 @@ export async function deleteRecord(
 		.run();
 }
 
-export async function saveMember(database: D1Database, member: ClubMember): Promise<void> {
+export async function saveMember(
+	database: D1Database,
+	member: ClubMember,
+	updateGender = true,
+): Promise<void> {
 	await seedInitialData(database);
+	if (updateGender) {
+		await database
+			.prepare(
+				"INSERT INTO members (name, nicknames_json, region, gender) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET nicknames_json = excluded.nicknames_json, region = excluded.region, gender = excluded.gender",
+			)
+			.bind(member.name, JSON.stringify(member.nicknames), member.region, member.gender)
+			.run();
+		return;
+	}
 	await database
 		.prepare(
 			"INSERT INTO members (name, nicknames_json, region) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET nicknames_json = excluded.nicknames_json, region = excluded.region",
 		)
 		.bind(member.name, JSON.stringify(member.nicknames), member.region)
 		.run();
+}
+
+export async function createMember(database: D1Database, member: ClubMember): Promise<boolean> {
+	await seedInitialData(database);
+	const existing = await database
+		.prepare("SELECT name, nicknames_json FROM members")
+		.all<{ name: string; nicknames_json: string }>();
+	const identifiers = new Set(
+		[member.name, ...member.nicknames].map((value) => value.trim().toLocaleLowerCase("ko")),
+	);
+	for (const row of existing.results) {
+		if (identifiers.has(row.name.trim().toLocaleLowerCase("ko"))) {
+			return false;
+		}
+		if (
+			parseNicknames(row.nicknames_json).some((nickname) =>
+				identifiers.has(nickname.toLocaleLowerCase("ko")),
+			)
+		) {
+			return false;
+		}
+	}
+	await database
+		.prepare("INSERT INTO members (name, nicknames_json, region, gender) VALUES (?, ?, ?, ?)")
+		.bind(member.name, JSON.stringify(member.nicknames), member.region, member.gender)
+		.run();
+	return true;
 }

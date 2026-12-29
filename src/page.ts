@@ -1,9 +1,11 @@
 import { initialRecords } from "./initial-records";
 import { initialMembers } from "./initial-members";
+import { createBalancedTeams } from "./team-builder";
 import { createXlsxWorkbook } from "./xlsx";
 
 const initialRecordsJson = JSON.stringify(initialRecords).replaceAll("<", String.raw`\u003c`);
 const initialMembersJson = JSON.stringify(initialMembers).replaceAll("<", String.raw`\u003c`);
+const createBalancedTeamsSource = createBalancedTeams.toString();
 const createXlsxWorkbookSource = createXlsxWorkbook.toString();
 
 export const page = String.raw`<!doctype html>
@@ -96,6 +98,7 @@ export const page = String.raw`<!doctype html>
 		.stat-label { margin: 0 0 7px; color: var(--muted); font-size: 11px; }
 		.stat-value { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.9px; }
 		.stat-value small { margin-left: 3px; color: #91988f; font-size: 11px; font-weight: 500; letter-spacing: 0; }
+		.stat-value .score { font-size: inherit; }
 		.stat-card.best { background: var(--green); }
 		.stat-card.best .stat-label { color: #d4e1d5; }
 		.stat-card.best .stat-value { color: white; }
@@ -162,7 +165,7 @@ export const page = String.raw`<!doctype html>
 		.member-page-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
 		.member-page-heading h2 { margin: 0; font-size: 16px; }
 		.member-page-heading p { margin: 0; color: var(--muted); font-size: 11px; }
-		.member-filter-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 250px); gap: 12px; margin-bottom: 12px; }
+		.member-filter-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
 		.member-management-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); height: min(680px, calc(100vh - 420px)); min-height: 360px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: white; }
 		.member-list-panel { display: flex; min-width: 0; flex-direction: column; gap: 13px; overflow: hidden; padding: 18px; border-right: 1px solid var(--line); background: #fbfcfa; }
 		.member-list-heading { display: flex; align-items: baseline; justify-content: space-between; margin: 0; font-size: 13px; }
@@ -178,19 +181,12 @@ export const page = String.raw`<!doctype html>
 		.member-rank.unranked { background: #eef0ed; color: #899289; }
 		.member-list-meta { display: grid; flex: none; gap: 2px; text-align: right; }
 		.member-list-meta strong { font-size: 11px; }
+		.member-list-meta .score { font-size: 15px; }
 		.member-list-meta small { color: #8b938a; font-size: 9px; white-space: nowrap; }
 		.member-detail-panel { min-width: 0; overflow-y: auto; padding: 22px; }
 		.member-period { display: grid; gap: 10px; padding: 13px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfa; }
 		.member-period-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 		.member-period-heading h3 { margin: 0; font-size: 12px; }
-		.member-attendance-filter { display: grid; align-content: start; gap: 10px; padding: 13px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfa; }
-		.member-attendance-filter label { font-size: 12px; font-weight: 600; }
-		.member-attendance-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-		.member-attendance-control input { width: 100%; height: 36px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; outline: 0; font-size: 12px; }
-		.member-attendance-control input:focus { border-color: #87a68a; box-shadow: 0 0 0 3px #315d4212; }
-		.member-attendance-control span, .member-attendance-message { color: var(--muted); font-size: 10px; }
-		.member-attendance-message { margin: 0; }
-		.member-attendance-message.error { color: #943f35; }
 		.member-period-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 		.member-period-button { min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: white; color: #566258; font-size: 10px; cursor: pointer; }
 		.member-period-button[aria-pressed="true"] { border-color: #87a68a; background: var(--green-light); color: var(--green-dark); font-weight: 700; }
@@ -217,16 +213,18 @@ export const page = String.raw`<!doctype html>
 		.member-stat small { display: block; margin-top: 4px; color: #92998f; font-size: 10px; }
 		.member-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 		.member-section h4 { margin: 0 0 11px; font-size: 12px; }
-		.region-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
-		.region-form[hidden] { display: none; }
+		.member-info-form { display: grid; grid-template-columns: minmax(100px, .55fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+		.member-info-form[hidden], .team-page[hidden] { display: none; }
+		.member-info-form select, .team-options select { width: 100%; height: 42px; padding: 0 9px; border: 1px solid #e2e7df; border-radius: 7px; background: white; font: inherit; font-size: 11px; }
+		.member-info-form .secondary-button { min-height: 42px; }
 		.member-info-edit-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .8fr); align-items: start; gap: 18px; }
 		.member-nickname-section { padding: 0; }
 		.member-nickname-section p { margin: 0 0 9px; color: var(--muted); font-size: 10px; }
 		.nickname-list { display: grid; gap: 8px; }
 		.nickname-edit-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
-		.nickname-edit-form .field label { margin-bottom: 5px; font-size: 10px; }
-		.nickname-edit-form .field input { height: 38px; padding: 0 9px; font-size: 11px; }
-		.nickname-edit-form .secondary-button { min-height: 38px; padding: 0 11px; font-size: 10px; }
+		.nickname-edit-form .field label { margin-bottom: 7px; font-size: 11px; }
+		.nickname-edit-form .field input { height: 42px; padding: 0 9px; font-size: 11px; }
+		.nickname-edit-form .secondary-button { min-height: 42px; padding: 0 11px; font-size: 10px; }
 		.nickname-empty { color: #9aa198; font-size: 11px; }
 		.history-list { display: grid; }
 		.history-row { display: grid; grid-template-columns: 105px minmax(0, 1fr) 95px 30px; align-items: center; gap: 9px; padding: 10px 2px; border-top: 1px solid #f0f1ee; font-size: 11px; }
@@ -234,6 +232,52 @@ export const page = String.raw`<!doctype html>
 		.history-score { text-align: right; white-space: nowrap; }
 		.history-score small { margin-left: 5px; color: #98a097; font-size: 10px; }
 		.member-empty { padding: 38px 16px; color: var(--muted); font-size: 12px; text-align: center; }
+		.team-page { display: grid; gap: 14px; }
+		.team-setup-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: start; gap: 12px; }
+		.team-options, .team-attendees { padding: 18px; }
+		.team-options { display: grid; align-content: start; gap: 12px; }
+		.team-options h3, .team-panel-heading h3 { margin: 0; font-size: 13px; }
+		.team-check { display: flex; align-items: center; gap: 8px; font-size: 11px; cursor: pointer; }
+		.team-check input, .team-attendee input { accent-color: var(--green); }
+		.team-help { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.6; }
+		.team-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+		.team-panel-heading > div { display: flex; gap: 9px; }
+		.text-button { padding: 0; border: 0; background: transparent; color: var(--green); font-size: 10px; cursor: pointer; }
+		.team-attendee-search { display: block; margin-bottom: 9px; }
+		.team-attendee-search input { width: 100%; height: 36px; }
+		.team-attendee-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 390px; overflow-y: auto; }
+		.team-attendee { display: flex; min-width: 0; align-items: center; gap: 7px; padding: 8px; border: 1px solid var(--line); border-radius: 7px; font-size: 11px; cursor: pointer; }
+		.team-attendee-empty { margin: 12px 0; color: var(--muted); font-size: 11px; text-align: center; }
+		.team-attendee[hidden], .team-attendee-empty[hidden] { display: none; }
+		.team-attendee > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.team-attendee small { margin-left: auto; color: var(--muted); font-size: 9px; }
+		.team-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+		.team-card { padding: 15px; border: 1px solid var(--line); border-radius: 10px; background: white; }
+		.team-card h3 { margin: 0 0 5px; font-size: 13px; }
+		.team-card-summary { margin: 0 0 11px; color: var(--muted); font-size: 10px; }
+		.team-card-members { display: grid; gap: 7px; }
+		.team-card-member { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
+		.team-card-member small { color: var(--muted); font-size: 9px; white-space: nowrap; }
+		.member-management-card { max-width: 720px; margin-bottom: 12px; }
+		.member-management-card > summary { display: flex; align-items: baseline; gap: 10px; padding: 14px 18px; cursor: pointer; list-style: none; }
+		.member-management-card > summary::-webkit-details-marker { display: none; }
+		.member-management-card > summary strong { font-size: 12px; }
+		.member-management-card > summary small { color: var(--muted); font-size: 10px; }
+		.member-management-card > summary::after { margin-left: auto; color: var(--green); content: "+"; font-size: 17px; line-height: 1; }
+		.member-management-card[open] > summary { border-bottom: 1px solid var(--line); }
+		.member-management-card[open] > summary::after { content: "-"; }
+		.member-management-card form { padding: 17px 18px; }
+		.member-register-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin-bottom: 18px; }
+		.member-register-fields select { width: 100%; height: 42px; padding: 0 10px; border: 1px solid #e2e7df; border-radius: 7px; background: white; font: inherit; font-size: 12px; }
+		.member-info-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+		.danger-button { min-height: 36px; padding: 0 12px; border: 1px solid #ead7d3; border-radius: 7px; background: white; color: #a64d40; font: inherit; font-size: 10px; cursor: pointer; }
+		.danger-button:hover { background: #fcf0ee; }
+		.retired-member-list { display: grid; gap: 8px; padding: 14px 18px; }
+		.retired-member-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+		.retired-member-info { display: grid; min-width: 0; gap: 3px; }
+		.retired-member-info strong { font-size: 11px; }
+		.retired-member-info small, .retired-member-empty { color: var(--muted); font-size: 10px; }
+		.retired-member-empty { margin: 0; }
 		@media (max-width: 900px) {
 			.shell { padding-right: 25px; padding-left: 25px; }
 			.layout { grid-template-columns: 255px minmax(0, 1fr); gap: 15px; }
@@ -262,8 +306,11 @@ export const page = String.raw`<!doctype html>
 			.member-detail-panel { overflow-y: visible; padding: 15px; }
 			.member-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 			.member-info-edit-grid { grid-template-columns: 1fr; }
-			.region-form { grid-template-columns: 1fr; }
+			.member-info-form { grid-template-columns: 1fr; }
 			.history-row { grid-template-columns: 92px minmax(0, 1fr) 75px 28px; gap: 6px; font-size: 10px; }
+			.mode-tabs { max-width: 100%; overflow-x: auto; }
+			.team-setup-grid { grid-template-columns: 1fr; }
+			.member-register-fields { grid-template-columns: 1fr; }
 			.layout { grid-template-columns: 1fr; }
 			.calendar-card { padding: 17px 18px 13px; }
 			.calendar-day { height: 34px; }
@@ -309,9 +356,10 @@ export const page = String.raw`<!doctype html>
 				</div>
 			</div>
 			<nav class="mode-tabs" aria-label="페이지 선택">
-				<a class="mode-tab active" href="?view=members" data-page-link="members" aria-current="page">회원 핸디</a>
+				<a class="mode-tab active" href="?view=members" data-page-link="members" aria-current="page">회원 정보</a>
 				<a class="mode-tab" href="?view=rounds&amp;mode=screen" data-page-link="screen">스크린 핸디</a>
 				<a class="mode-tab" href="?view=rounds&amp;mode=field" data-page-link="field">필드 핸디</a>
+				<a class="mode-tab" href="?view=teams" data-page-link="teams">팀 편성</a>
 			</nav>
 			<section class="member-page" id="member-page" aria-label="회원 핸디">
 				<div class="member-page-heading"><h2>회원 핸디</h2><p>평균타수 순위와 회원별 라운드 기록을 확인하세요.</p></div>
@@ -319,20 +367,15 @@ export const page = String.raw`<!doctype html>
 					<div class="member-period" aria-label="기간 설정">
 						<div class="member-period-heading"><h3>기간 설정</h3><p class="member-period-summary" id="member-period-summary" aria-live="polite"></p></div>
 						<div class="member-period-presets" role="group" aria-label="기간 빠른 선택">
-							<button class="member-period-button" type="button" data-member-period="all" aria-pressed="true">전체 기간</button>
+							<button class="member-period-button" type="button" data-member-period="all">전체 기간</button>
 							<button class="member-period-button" type="button" data-member-period="month">최근 1개월</button>
 							<button class="member-period-button" type="button" data-member-period="quarter">최근 3개월</button>
-							<button class="member-period-button" type="button" data-member-period="year">최근 1년</button>
+							<button class="member-period-button" type="button" data-member-period="year" aria-pressed="true">최근 1년</button>
 						</div>
 						<div class="member-period-dates">
 							<div class="field"><label for="member-period-start">시작일</label><input id="member-period-start" type="date" aria-label="기간 시작일"></div>
 							<div class="field"><label for="member-period-end">종료일</label><input id="member-period-end" type="date" aria-label="기간 종료일"></div>
 						</div>
-					</div>
-					<div class="member-attendance-filter">
-						<label for="minimum-attendance">최소 참석 횟수</label>
-						<div class="member-attendance-control"><input id="minimum-attendance" type="number" min="0" step="1" value="0" aria-describedby="member-attendance-message"><span>회 이상</span></div>
-						<p class="member-attendance-message" id="member-attendance-message" aria-live="polite">0이면 참석 횟수 제한이 없습니다.</p>
 					</div>
 				</div>
 				<div class="member-management-grid">
@@ -352,11 +395,13 @@ export const page = String.raw`<!doctype html>
 									<p id="nickname-section-title">회원을 검색해 선택하면 닉네임을 확인하고 수정할 수 있습니다.</p>
 									<div class="nickname-list" id="nickname-list"></div>
 								</div>
-								<form class="region-form" id="region-form" hidden>
+								<form class="member-info-form" id="member-info-form" hidden>
+									<div class="field"><label for="member-gender">성별</label><select id="member-gender"><option value="unknown">미지정</option><option value="male">남성</option><option value="female">여성</option></select></div>
 									<div class="field"><label for="member-region">거주 지역</label><input id="member-region" maxlength="50" placeholder="예: 서울 송파구"></div>
-									<button class="secondary-button" type="submit">지역 저장</button>
+									<button class="secondary-button" type="submit">정보 저장</button>
 								</form>
 							</div>
+							<div class="member-info-actions"><button class="danger-button" id="retire-member-button" type="button" hidden>탈퇴 처리</button></div>
 						</section>
 						<section class="member-section">
 							<h4>라운드 기록</h4>
@@ -364,6 +409,43 @@ export const page = String.raw`<!doctype html>
 						</section>
 					</section>
 				</div>
+				<details class="card member-management-card" id="retired-member-details">
+					<summary><strong>탈퇴 회원 관리</strong><small>기존 기록을 보존하고 언제든 복귀시킬 수 있습니다.</small></summary>
+					<div class="retired-member-list" id="retired-member-list" aria-live="polite"><p class="retired-member-empty">메뉴를 펼쳐 탈퇴 회원을 확인하세요.</p></div>
+				</details>
+				<details class="card member-management-card" id="member-register-details">
+					<summary><strong>신규 회원 등록</strong><small>회원 핸디와 팀 편성 목록에 추가합니다.</small></summary>
+					<form id="member-register-form">
+						<div class="member-register-fields">
+							<div class="field"><label for="new-member-name">회원 이름</label><input id="new-member-name" maxlength="30" required></div>
+							<div class="field"><label for="new-member-nickname">닉네임 (선택)</label><input id="new-member-nickname" maxlength="30"></div>
+							<div class="field"><label for="new-member-region">거주 지역 (선택)</label><input id="new-member-region" maxlength="50" placeholder="예: 서울 송파구"></div>
+							<div class="field"><label for="new-member-gender">성별</label><select id="new-member-gender"><option value="unknown">미지정</option><option value="male">남성</option><option value="female">여성</option></select></div>
+						</div>
+						<button class="primary-button" type="submit">회원 등록</button>
+					</form>
+				</details>
+			</section>
+			<section class="team-page" id="team-page" hidden aria-label="팀 편성">
+				<div class="member-page-heading"><h2>참석자 팀 편성</h2><p>최근 1년 평균 핸디를 기준으로 조건에 맞춰 팀을 나눕니다.</p></div>
+				<div class="team-setup-grid">
+					<section class="card team-options" aria-label="팀 편성 조건">
+						<h3>팀 조건</h3>
+						<div class="field"><label for="team-handicap-mode">핸디 기준</label><select id="team-handicap-mode"><option value="screen">스크린</option><option value="field">필드</option></select></div>
+						<div class="field"><label for="team-count">팀 수</label><input id="team-count" type="number" min="1" step="1" value="2"></div>
+						<label class="team-check"><input id="balance-handicap" type="checkbox" checked><span>팀 합계 핸디를 비슷하게</span></label>
+						<label class="team-check"><input id="balance-gender" type="checkbox" checked><span>남녀 비율을 골고루</span></label>
+						<p class="team-help">성별은 회원 정보에서 지정합니다. 핸디 기록이 없는 참석자도 팀에 포함됩니다.</p>
+					</section>
+					<section class="card team-attendees" aria-label="참석자 선택">
+						<div class="team-panel-heading"><h3>참석자 명단 <small id="team-attendee-count">0명 선택</small></h3><div><button class="text-button" id="select-all-attendees" type="button">전체 선택</button><button class="text-button" id="clear-attendees" type="button">선택 해제</button></div></div>
+						<label class="search-box team-attendee-search"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.6" stroke="currentColor" stroke-width="1.5"/><path d="m13 13 3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="team-attendee-search" type="search" placeholder="이름 또는 닉네임 검색" aria-label="참석자 이름 또는 닉네임 검색"></label>
+						<div class="team-attendee-list" id="team-attendee-list"></div>
+						<p class="team-attendee-empty" id="team-attendee-empty" hidden>검색 결과가 없습니다.</p>
+					</section>
+				</div>
+				<button class="primary-button" id="generate-teams" type="button">팀 편성하기</button>
+				<div class="team-results" id="team-results" aria-live="polite"></div>
 			</section>
 			<div id="round-page" hidden>
 			<div class="layout">
@@ -394,8 +476,8 @@ export const page = String.raw`<!doctype html>
 					</section>
 					<section class="stats" aria-label="선택한 날짜 통계">
 						<div class="card stat-card"><p class="stat-label">참여 회원</p><p class="stat-value" id="member-count">0<small>명</small></p></div>
-						<div class="card stat-card"><p class="stat-label">평균 오버파</p><p class="stat-value" id="average-score">—<small>총타수</small></p></div>
-						<div class="card stat-card best"><p class="stat-label">베스트 오버파</p><p class="stat-value" id="best-score">—<small>총타수</small></p></div>
+						<div class="card stat-card"><p class="stat-label">평균 타수</p><p class="stat-value" id="average-score">—<small>총타수</small></p></div>
+						<div class="card stat-card best"><p class="stat-label">베스트 타수</p><p class="stat-value" id="best-score">—<small>총타수</small></p></div>
 					</section>
 					<section class="card list-card">
 						<div class="list-head">
@@ -409,7 +491,7 @@ export const page = String.raw`<!doctype html>
 			</div>
 		</main>
 		<footer class="site-footer">
-			<time datetime="2026-12-28">최종 수정일: 2026. 12. 28.</time>
+			<time datetime="2026-12-29">최종 수정일: 2026. 12. 29.</time>
 			<span>© 2026 내일은 깨백 은종진</span>
 		</footer>
 	</div>
@@ -430,9 +512,14 @@ export const page = String.raw`<!doctype html>
 	<script>
 		(function () {
 			"use strict";
+			const createBalancedTeams = ${createBalancedTeamsSource};
 			const createXlsxWorkbook = ${createXlsxWorkbookSource};
 		const pageParams = new URLSearchParams(window.location.search);
-		const IS_MEMBER_VIEW = pageParams.get("view") === "members" || (!pageParams.has("view") && !pageParams.has("mode"));
+		const IS_MEMBER_VIEW =
+			pageParams.get("view") === "members" ||
+			pageParams.get("view") === "register" ||
+			(!pageParams.has("view") && !pageParams.has("mode"));
+		const IS_TEAM_VIEW = pageParams.get("view") === "teams";
 		const IS_FIELD_MODE = pageParams.get("mode") === "field";
 		const HANDICAP_MODE = IS_FIELD_MODE ? "field" : "screen";
 			const STORAGE_KEY = IS_FIELD_MODE ? "field-handicap-scores-v1" : "roundlog-scores-v1";
@@ -445,19 +532,40 @@ export const page = String.raw`<!doctype html>
 			const INITIAL_RECORDS = IS_FIELD_MODE ? [] : ${initialRecordsJson};
 			const INITIAL_MEMBERS = ${initialMembersJson};
 			const modeName = IS_FIELD_MODE ? "필드" : "스크린";
-			document.title = "내일은 깨백 | " + (IS_MEMBER_VIEW ? "회원 핸디" : modeName + " 핸디");
+			const selectedPage = IS_MEMBER_VIEW
+				? "members"
+				: IS_TEAM_VIEW
+					? "teams"
+					: IS_FIELD_MODE
+						? "field"
+						: "screen";
+			document.title =
+				"내일은 깨백 | " +
+				(IS_MEMBER_VIEW
+					? "회원 핸디"
+					: IS_TEAM_VIEW
+						? "팀 편성"
+						: modeName + " 핸디");
 			document.getElementById("mode-eyebrow").textContent = IS_MEMBER_VIEW
 				? "MEMBER HANDICAP · CLUB RANKING"
-				: (IS_FIELD_MODE ? "FIELD" : "SCREEN") + " HANDICAP · CLUB RECORD";
-			document.getElementById("page-heading").textContent = "나의 핸디는";
-			document.getElementById("page-subtitle").textContent = IS_MEMBER_VIEW
-				? "회원별 평균타수와 라운드 기록을 확인해요"
-				: "날짜별로 모아보는 회원들의 " + modeName + " 핸디 기록";
+				: IS_TEAM_VIEW
+					? "TEAM MAKER · BALANCED GROUPS"
+					: (IS_FIELD_MODE ? "FIELD" : "SCREEN") + " HANDICAP · CLUB RECORD";
+			document.getElementById("page-heading").textContent = IS_TEAM_VIEW
+				? "참석자 팀 편성"
+				: "나의 핸디는";
+			document.getElementById("page-subtitle").textContent =
+				IS_MEMBER_VIEW || IS_TEAM_VIEW
+					? IS_MEMBER_VIEW
+						? "회원별 평균타수와 라운드 기록을 확인해요"
+						: "참석자 명단과 핸디 조건에 맞춰 팀을 나눠요"
+					: "날짜별로 모아보는 회원들의 " + modeName + " 핸디 기록";
 			document.getElementById("member-score-label").textContent = modeName + " 타수";
 			document.getElementById("member-page").hidden = !IS_MEMBER_VIEW;
-			document.getElementById("round-page").hidden = IS_MEMBER_VIEW;
+			document.getElementById("team-page").hidden = !IS_TEAM_VIEW;
+			document.getElementById("round-page").hidden = IS_MEMBER_VIEW || IS_TEAM_VIEW;
 			document.querySelectorAll("[data-page-link]").forEach(function (link) {
-				const active = link.dataset.pageLink === (IS_MEMBER_VIEW ? "members" : IS_FIELD_MODE ? "field" : "screen");
+				const active = link.dataset.pageLink === selectedPage;
 				link.classList.toggle("active", active);
 				if (active) link.setAttribute("aria-current", "page");
 				else link.removeAttribute("aria-current");
@@ -508,6 +616,14 @@ export const page = String.raw`<!doctype html>
 				return value.trim().toLocaleLowerCase("ko");
 			}
 
+			function isMemberGender(value) {
+				return value === "male" || value === "female" || value === "unknown";
+			}
+
+			function memberGenderLabel(gender) {
+				return gender === "male" ? "남성" : gender === "female" ? "여성" : "미지정";
+			}
+
 			function uniqueNicknames(nicknames) {
 				const seen = new Set();
 				return nicknames.filter(function (nickname) {
@@ -541,11 +657,12 @@ export const page = String.raw`<!doctype html>
 				const title = document.getElementById("nickname-section-title");
 				const list = document.getElementById("nickname-list");
 				if (!member) {
+					title.hidden = false;
 					title.textContent = "회원을 검색해 선택하면 닉네임을 확인하고 수정할 수 있습니다.";
 					list.innerHTML = "";
 					return;
 				}
-				title.textContent = member.name + "님의 닉네임";
+				title.hidden = true;
 				if (member.nicknames.length === 0) {
 					list.innerHTML = '<span class="nickname-empty">등록된 닉네임이 없습니다.</span>';
 					return;
@@ -553,6 +670,124 @@ export const page = String.raw`<!doctype html>
 				list.innerHTML = member.nicknames.map(function (nickname, index) {
 					return '<form class="nickname-edit-form" data-nickname-index="' + index + '"><div class="field"><label for="nickname-edit-' + index + '">닉네임 ' + (index + 1) + '</label><input id="nickname-edit-' + index + '" name="nickname" maxlength="30" value="' + escapeHtml(nickname) + '" required></div><button class="secondary-button" type="submit">저장</button></form>';
 				}).join("");
+			}
+
+			function renderTeamAttendees() {
+				const list = document.getElementById("team-attendee-list");
+				const selected = new Set(
+					Array.from(list.querySelectorAll("input:checked")).map(function (input) {
+						return input.value;
+					}),
+				);
+				list.innerHTML = members.map(function (member) {
+					const checked = selected.has(member.name) ? " checked" : "";
+					const searchText = normalizeName([member.name].concat(member.nicknames).join(" "));
+					return '<label class="team-attendee" data-search="' + escapeHtml(searchText) + '"><input type="checkbox" name="team-attendee" value="' + escapeHtml(member.name) + '"' + checked + '><span>' + escapeHtml(member.name) + "</span><small>" + memberGenderLabel(member.gender) + "</small></label>";
+				}).join("");
+				filterTeamAttendees();
+				updateTeamAttendeeCount();
+			}
+
+			function filterTeamAttendees() {
+				const query = normalizeName(document.getElementById("team-attendee-search").value);
+				const attendees = document.querySelectorAll("#team-attendee-list .team-attendee");
+				let visibleCount = 0;
+				attendees.forEach(function (attendee) {
+					const matches = !query || attendee.dataset.search.includes(query);
+					attendee.hidden = !matches;
+					if (matches) visibleCount += 1;
+				});
+				document.getElementById("team-attendee-empty").hidden = visibleCount > 0;
+			}
+
+			function updateTeamAttendeeCount() {
+				const count = document.querySelectorAll('#team-attendee-list input[name="team-attendee"]:checked').length;
+				document.getElementById("team-attendee-count").textContent = count + "명 선택";
+			}
+
+			function formatHandicapValue(value) {
+				const rounded = Math.round(value * 10) / 10;
+				if (rounded === 0) return "E";
+				return (rounded > 0 ? "+" : "-") + formatTotalScore(Math.abs(rounded));
+			}
+
+			async function generateTeams() {
+				const selectedNames = Array.from(
+					document.querySelectorAll('#team-attendee-list input[name="team-attendee"]:checked'),
+				).map(function (input) { return input.value; });
+				const teamCount = Number(document.getElementById("team-count").value);
+				const results = document.getElementById("team-results");
+				if (selectedNames.length === 0) {
+					showNotice("팀에 편성할 참석자를 선택해 주세요.", true);
+					return;
+				}
+				if (!Number.isInteger(teamCount) || teamCount < 1 || teamCount > selectedNames.length) {
+					showNotice("팀 수는 1부터 참석자 수 사이의 정수로 입력해 주세요.", true);
+					return;
+				}
+
+				const button = document.getElementById("generate-teams");
+				button.disabled = true;
+				results.textContent = "핸디 정보를 확인하고 팀을 편성하고 있습니다.";
+				try {
+					const mode = document.getElementById("team-handicap-mode").value;
+					const state = validateRemoteState(await requestJson("/api/data?mode=" + mode));
+					members = state.members;
+					cacheLocalState();
+					renderTeamAttendees();
+					const selectedSet = new Set(selectedNames.map(normalizeName));
+					const attendees = members.filter(function (member) {
+						return selectedSet.has(normalizeName(member.name));
+					});
+					if (attendees.length !== selectedNames.length) {
+						throw new Error("선택한 참석자 명단이 최신 회원 정보와 일치하지 않습니다. 다시 선택해 주세요.");
+					}
+					const startDate = dateKey(subtractCalendarMonths(today, 12));
+					const participants = attendees.map(function (member) {
+						const aliases = new Set([member.name].concat(member.nicknames).map(normalizeName));
+						const scores = state.records.filter(function (record) {
+							return record.date >= startDate &&
+								record.date <= todayKey &&
+								aliases.has(normalizeName(record.name));
+						}).map(function (record) { return record.score; });
+						const average = scores.length
+							? scores.reduce(function (sum, score) { return sum + score; }, 0) / scores.length
+							: null;
+						return {
+							name: member.name,
+							gender: isMemberGender(member.gender) ? member.gender : "unknown",
+							handicap: average === null ? null : average - 72,
+						};
+					});
+					const teams = createBalancedTeams(
+						participants,
+						teamCount,
+						document.getElementById("balance-handicap").checked,
+						document.getElementById("balance-gender").checked,
+					);
+					results.innerHTML = teams.map(function (team, index) {
+						const knownHandicaps = team.filter(function (member) { return member.handicap !== null; });
+						const totalHandicap = knownHandicaps.reduce(function (sum, member) {
+							return sum + member.handicap;
+						}, 0);
+						const maleCount = team.filter(function (member) { return member.gender === "male"; }).length;
+						const femaleCount = team.filter(function (member) { return member.gender === "female"; }).length;
+						const unknownGenderCount = team.length - maleCount - femaleCount;
+						const handicapSummary = knownHandicaps.length
+							? "합계 핸디 " + formatHandicapValue(totalHandicap) + " · " + knownHandicaps.length + "/" + team.length + "명 기록"
+							: "핸디 기록 없음";
+						const genderSummary = "남 " + maleCount + " · 여 " + femaleCount + " · 미지정 " + unknownGenderCount;
+						const memberRows = team.map(function (member) {
+							return '<div class="team-card-member"><strong>' + escapeHtml(member.name) + '</strong><small>' + memberGenderLabel(member.gender) + " · " + (member.handicap === null ? "핸디 미등록" : formatHandicapValue(member.handicap)) + "</small></div>";
+						}).join("");
+						return '<section class="team-card"><h3>' + (index + 1) + "팀</h3><p class=\"team-card-summary\">" + handicapSummary + "<br>" + genderSummary + "</p><div class=\"team-card-members\">" + memberRows + "</div></section>";
+					}).join("");
+				} catch (error) {
+					results.textContent = "팀 편성에 실패했습니다.";
+					showNotice("팀 편성에 실패했습니다. " + error.message, true);
+				} finally {
+					button.disabled = false;
+				}
 			}
 
 			function loadRecords() {
@@ -583,12 +818,12 @@ export const page = String.raw`<!doctype html>
 					const stored = localStorage.getItem(MEMBERS_STORAGE_KEY);
 					const parsed = stored === null ? [] : JSON.parse(stored);
 					if (!Array.isArray(parsed) || parsed.some(function (member) {
-						return !member || typeof member.name !== "string" || !Array.isArray(member.nicknames) || member.nicknames.some(function (nickname) { return typeof nickname !== "string"; }) || (member.region !== undefined && typeof member.region !== "string");
+						return !member || typeof member.name !== "string" || !Array.isArray(member.nicknames) || member.nicknames.some(function (nickname) { return typeof nickname !== "string"; }) || (member.region !== undefined && typeof member.region !== "string") || (member.gender !== undefined && !isMemberGender(member.gender));
 					})) {
 						throw new Error("저장된 회원 정보의 형식이 올바르지 않습니다.");
 					}
 					const normalized = parsed.map(function (member) {
-						return { name: member.name, nicknames: member.nicknames, region: typeof member.region === "string" ? member.region : "" };
+						return { name: member.name, nicknames: member.nicknames, region: typeof member.region === "string" ? member.region : "", gender: isMemberGender(member.gender) ? member.gender : "unknown" };
 					});
 					if (localStorage.getItem(INITIAL_MEMBERS_KEY) !== INITIAL_MEMBERS_VERSION) {
 						const existingByName = new Map(normalized.map(function (member) { return [normalizeName(member.name), member]; }));
@@ -599,6 +834,7 @@ export const page = String.raw`<!doctype html>
 								name: member.name,
 								nicknames: uniqueNicknames(member.nicknames.concat(existing ? existing.nicknames : [])),
 								region: existing ? existing.region : "",
+								gender: existing ? existing.gender : "unknown",
 							};
 						});
 						merged.push(...normalized.filter(function (member) { return !initialNames.has(normalizeName(member.name)); }));
@@ -606,7 +842,7 @@ export const page = String.raw`<!doctype html>
 						localStorage.setItem(INITIAL_MEMBERS_KEY, INITIAL_MEMBERS_VERSION);
 						return merged;
 					}
-					if (parsed.some(function (member) { return typeof member.region !== "string"; })) {
+					if (parsed.some(function (member) { return typeof member.region !== "string" || !isMemberGender(member.gender); })) {
 						localStorage.setItem(MEMBERS_STORAGE_KEY, JSON.stringify(normalized));
 					}
 					return normalized;
@@ -644,11 +880,11 @@ export const page = String.raw`<!doctype html>
 
 			let records = loadRecords();
 			let members = loadMembers();
+			let retiredMembers = [];
 			let selectedMemberName = "";
-			let memberPeriodStart = "";
-			let memberPeriodEnd = "";
-			let activeMemberPeriod = "all";
-			let minimumAttendance = 0;
+			let memberPeriodStart = dateKey(subtractCalendarMonths(today, 12));
+			let memberPeriodEnd = todayKey;
+			let activeMemberPeriod = "year";
 			if (records.length && !records.some(function (record) { return record.date === todayKey; })) {
 				selectedDate = records.reduce(function (latest, record) { return record.date > latest ? record.date : latest; }, records[0].date);
 				const latestDate = getDate(selectedDate);
@@ -679,6 +915,8 @@ export const page = String.raw`<!doctype html>
 			function renderMemberPeriod() {
 				const invalidRange = memberPeriodStart && memberPeriodEnd && memberPeriodStart > memberPeriodEnd;
 				const summary = document.getElementById("member-period-summary");
+				document.getElementById("member-period-start").value = memberPeriodStart;
+				document.getElementById("member-period-end").value = memberPeriodEnd;
 				summary.textContent = invalidRange
 					? "시작일은 종료일보다 늦을 수 없습니다."
 					: memberPeriodStart && memberPeriodEnd
@@ -719,25 +957,6 @@ export const page = String.raw`<!doctype html>
 				renderMemberDetails();
 			}
 
-			function updateMinimumAttendance() {
-				const input = document.getElementById("minimum-attendance");
-				const message = document.getElementById("member-attendance-message");
-				const value = Number(input.value);
-				if (!input.value || !Number.isSafeInteger(value) || value < 0) {
-					input.setAttribute("aria-invalid", "true");
-					message.classList.add("error");
-					message.textContent = "0 이상의 정수를 입력해 주세요.";
-					return;
-				}
-				minimumAttendance = value;
-				input.removeAttribute("aria-invalid");
-				message.classList.remove("error");
-				message.textContent = value === 0
-					? "0이면 참석 횟수 제한이 없습니다."
-					: minimumAttendance + "회 이상 참석한 회원만 표시합니다.";
-				renderMemberList();
-			}
-
 			function rankedMembersByAverage() {
 				const rankedMembers = members.map(function (member) {
 					const memberRecords = recordsForMemberInPeriod(member.name);
@@ -745,8 +964,6 @@ export const page = String.raw`<!doctype html>
 						? memberRecords.reduce(function (sum, record) { return sum + record.score; }, 0) / memberRecords.length
 						: null;
 					return { member: member, rounds: memberRecords.length, average: average, rank: null };
-				}).filter(function (item) {
-					return item.rounds >= minimumAttendance;
 				}).sort(function (left, right) {
 					if (left.average === null && right.average !== null) return 1;
 					if (left.average !== null && right.average === null) return -1;
@@ -790,13 +1007,13 @@ export const page = String.raw`<!doctype html>
 						const member = item.member;
 						const nicknameText = member.nicknames.length ? member.nicknames.join(" · ") : "닉네임 없음";
 						const selected = normalizeName(member.name) === normalizeName(selectedMemberName);
-						const average = item.average === null ? "—" : formatOverPar(item.average);
+						const average = item.average === null ? "—" : formatTotalScore(item.average) + "타";
 						const averageClass = item.average === null ? "" : overParClass(item.average);
-						const detail = item.average === null ? "기록 없음" : formatTotalScore(item.average) + "타 · " + item.rounds + "회";
+						const detail = item.average === null ? "기록 없음" : "오버파 " + formatOverPar(item.average) + " · " + item.rounds + "회";
 						const rankText = item.rank === null ? "—" : item.rank + "위";
 						const rankClass = item.rank === null ? " unranked" : "";
 						const rankLabel = item.rank === null ? "기록 없음" : "평균타수 " + item.rank + "위";
-						return '<button class="member-list-item' + (selected ? " selected" : "") + '" type="button" data-select-member="' + escapeHtml(member.name) + '" aria-pressed="' + selected + '"><span class="member-list-info"><strong><span class="member-rank' + rankClass + '" aria-label="' + rankLabel + '">' + rankText + "</span>" + escapeHtml(member.name) + "</strong><small>" + escapeHtml(nicknameText) + '</small></span><span class="member-list-meta"><strong class="stat-over-par ' + averageClass + '">' + average + "</strong><small>" + detail + "</small></span></button>";
+						return '<button class="member-list-item' + (selected ? " selected" : "") + '" type="button" data-select-member="' + escapeHtml(member.name) + '" aria-pressed="' + selected + '"><span class="member-list-info"><strong><span class="member-rank' + rankClass + '" aria-label="' + rankLabel + '">' + rankText + "</span>" + escapeHtml(member.name) + "</strong><small>" + escapeHtml(nicknameText) + '</small></span><span class="member-list-meta"><strong class="score ' + averageClass + '">' + average + "</strong><small>" + detail + "</small></span></button>";
 					}).join("")
 					: '<div class="member-empty">조건에 맞는 회원이 없습니다.</div>';
 			}
@@ -806,31 +1023,38 @@ export const page = String.raw`<!doctype html>
 				const profile = document.getElementById("member-profile");
 				const stats = document.getElementById("member-stats");
 				const history = document.getElementById("member-history");
-				const regionForm = document.getElementById("region-form");
+				const memberInfoForm = document.getElementById("member-info-form");
+				const retireButton = document.getElementById("retire-member-button");
 				if (!member) {
 					profile.innerHTML = '<div class="member-empty">회원 목록에서 선택하거나 오른쪽 검색창에서 회원을 검색해 주세요.</div>';
 					stats.innerHTML = "";
 					document.getElementById("member-region").value = "";
-					regionForm.hidden = true;
+					document.getElementById("member-gender").value = "unknown";
+					memberInfoForm.hidden = true;
+					retireButton.hidden = true;
 					history.innerHTML = '<div class="member-empty">회원별 라운드 기록이 여기에 표시됩니다.</div>';
 					return;
 				}
-				regionForm.hidden = false;
+				memberInfoForm.hidden = false;
+				retireButton.hidden = false;
 				document.getElementById("member-region").value = member.region || "";
+				document.getElementById("member-gender").value = isMemberGender(member.gender)
+					? member.gender
+					: "unknown";
 				const memberRecords = recordsForMemberInPeriod(member.name);
 				const total = memberRecords.reduce(function (sum, record) { return sum + record.score; }, 0);
 				const average = memberRecords.length ? total / memberRecords.length : null;
 				const best = memberRecords.length ? Math.min.apply(null, memberRecords.map(function (record) { return record.score; })) : null;
 				const highest = memberRecords.length ? Math.max.apply(null, memberRecords.map(function (record) { return record.score; })) : null;
-				profile.innerHTML = '<div class="member-profile"><h3>' + escapeHtml(member.name) + '</h3><p>' + escapeHtml(member.region || "지역 미등록") + " · " + member.nicknames.length + "개 닉네임 · " + memberRecords.length + "회 라운드</p></div>";
+				profile.innerHTML = '<div class="member-profile"><h3>' + escapeHtml(member.name) + '</h3><p>' + escapeHtml(member.region || "지역 미등록") + " · " + memberGenderLabel(member.gender) + " · " + member.nicknames.length + "개 닉네임 · " + memberRecords.length + "회 라운드</p></div>";
 				stats.innerHTML = '<div class="member-stat"><p>라운드 수</p><strong>' + memberRecords.length + '회</strong><small>선택 기간 기록</small></div>'
-					+ '<div class="member-stat"><p>평균 오버파</p><strong class="stat-over-par ' + (average === null ? "" : overParClass(average)) + '">' + (average === null ? "—" : formatOverPar(average)) + '</strong><small>' + (average === null ? "총타수 없음" : "PAR · " + formatTotalScore(average) + "타") + "</small></div>"
-					+ '<div class="member-stat"><p>베스트 오버파</p><strong class="stat-over-par ' + (best === null ? "" : overParClass(best)) + '">' + (best === null ? "—" : formatOverPar(best)) + '</strong><small>' + (best === null ? "기록 없음" : formatTotalScore(best) + "타") + "</small></div>"
-					+ '<div class="member-stat"><p>최고 오버파</p><strong class="stat-over-par ' + (highest === null ? "" : overParClass(highest)) + '">' + (highest === null ? "—" : formatOverPar(highest)) + '</strong><small>' + (highest === null ? "기록 없음" : formatTotalScore(highest) + "타") + "</small></div>";
+					+ '<div class="member-stat"><p>평균 타수</p><strong class="score ' + (average === null ? "" : overParClass(average)) + '">' + (average === null ? "—" : formatTotalScore(average) + "타") + '</strong><small>' + (average === null ? "기록 없음" : "오버파 " + formatOverPar(average)) + "</small></div>"
+					+ '<div class="member-stat"><p>베스트 타수</p><strong class="score ' + (best === null ? "" : overParClass(best)) + '">' + (best === null ? "—" : formatTotalScore(best) + "타") + '</strong><small>' + (best === null ? "기록 없음" : "오버파 " + formatOverPar(best)) + "</small></div>"
+					+ '<div class="member-stat"><p>최고 타수</p><strong class="score ' + (highest === null ? "" : overParClass(highest)) + '">' + (highest === null ? "—" : formatTotalScore(highest) + "타") + '</strong><small>' + (highest === null ? "기록 없음" : "오버파 " + formatOverPar(highest)) + "</small></div>";
 				const memberHistory = memberRecords.slice().sort(function (left, right) { return right.date.localeCompare(left.date) || left.score - right.score; });
 				history.innerHTML = memberHistory.length
 					? memberHistory.map(function (record) {
-						return '<div class="history-row"><span>' + record.date + '</span><span class="history-course">' + escapeHtml(record.course || "—") + '</span><span class="history-score"><strong class="score ' + overParClass(record.score) + '">' + formatOverPar(record.score) + '</strong><small>' + record.score + "타</small></span><button class='action-button' type='button' data-edit-round='" + escapeHtml(record.id) + "' aria-label='" + record.date + " 라운드 기록 수정'><svg viewBox='0 0 20 20' fill='none' aria-hidden='true'><path d='m12.5 5 2.5 2.5M4 16l3.5-.8L15.7 7a1.8 1.8 0 0 0-2.5-2.5L5 12.8 4 16Z' stroke='currentColor' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/></svg></button></div>";
+						return '<div class="history-row"><span>' + record.date + '</span><span class="history-course">' + escapeHtml(record.course || "—") + '</span><span class="history-score"><strong class="score ' + overParClass(record.score) + '">' + formatTotalScore(record.score) + "타</strong><small>" + formatOverPar(record.score) + " 오버파</small></span><button class='action-button' type='button' data-edit-round='" + escapeHtml(record.id) + "' aria-label='" + record.date + " 라운드 기록 수정'><svg viewBox='0 0 20 20' fill='none' aria-hidden='true'><path d='m12.5 5 2.5 2.5M4 16l3.5-.8L15.7 7a1.8 1.8 0 0 0-2.5-2.5L5 12.8 4 16Z' stroke='currentColor' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/></svg></button></div>";
 					}).join("")
 					: '<div class="member-empty">아직 라운드 기록이 없습니다.</div>';
 			}
@@ -876,6 +1100,161 @@ export const page = String.raw`<!doctype html>
 				}
 			}
 
+			function renderRetiredMembers() {
+				const list = document.getElementById("retired-member-list");
+				if (retiredMembers.length === 0) {
+					list.innerHTML = '<p class="retired-member-empty">탈퇴 처리된 회원이 없습니다.</p>';
+					return;
+				}
+				list.innerHTML = retiredMembers.map(function (member) {
+					const nicknames = member.nicknames.length ? member.nicknames.join(" · ") : "닉네임 없음";
+					const profile = [nicknames, member.region || "지역 미등록", memberGenderLabel(member.gender)].join(" · ");
+					return '<div class="retired-member-row"><span class="retired-member-info"><strong>' + escapeHtml(member.name) + '</strong><small>' + escapeHtml(profile) + '</small></span><button class="secondary-button" type="button" data-restore-member="' + escapeHtml(member.name) + '">회원 복귀</button></div>';
+				}).join("");
+			}
+
+			async function loadRetiredMembers() {
+				const list = document.getElementById("retired-member-list");
+				list.innerHTML = '<p class="retired-member-empty">탈퇴 회원을 불러오는 중...</p>';
+				try {
+					const result = await requestJson("/api/members/retired");
+					if (!Array.isArray(result) || result.some(function (member) { return !isValidClubMember(member); })) {
+						throw new Error("서버의 탈퇴 회원 목록 형식이 올바르지 않습니다.");
+					}
+					retiredMembers = result;
+					renderRetiredMembers();
+				} catch (error) {
+					list.innerHTML = '<p class="retired-member-empty">탈퇴 회원 목록을 불러오지 못했습니다.</p>';
+					showNotice("탈퇴 회원 목록을 불러오지 못했습니다. " + error.message, true);
+				}
+			}
+
+			async function retireMember() {
+				const member = members.find(function (item) { return normalizeName(item.name) === normalizeName(selectedMemberName); });
+				if (!member) {
+					showNotice("탈퇴 처리할 회원을 먼저 선택해 주세요.", true);
+					return;
+				}
+				if (!window.confirm(member.name + " 회원을 탈퇴 처리할까요? 기존 라운드 기록은 보존됩니다.")) return;
+				try {
+					await requestJson("/api/members/retirement", {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ name: member.name, retired: true }),
+					});
+				} catch (error) {
+					showNotice("회원 탈퇴 처리에 실패했습니다. " + error.message, true);
+					return;
+				}
+				members = members.filter(function (item) { return item !== member; });
+				retiredMembers = retiredMembers.filter(function (item) {
+					return normalizeName(item.name) !== normalizeName(member.name);
+				}).concat(member);
+				selectedMemberName = "";
+				renderMemberOptions();
+				renderNicknames();
+				renderMemberSearchResults();
+				renderMemberList();
+				renderMemberDetails();
+				renderTeamAttendees();
+				renderRecords();
+				renderRetiredMembers();
+				showNotice("회원이 탈퇴 회원 목록으로 이동했습니다.");
+			}
+
+			async function restoreRetiredMember(event) {
+				const button = event.target.closest("[data-restore-member]");
+				if (!button) return;
+				const member = retiredMembers.find(function (item) {
+					return normalizeName(item.name) === normalizeName(button.dataset.restoreMember);
+				});
+				if (!member) {
+					showNotice("복귀할 회원을 찾을 수 없습니다.", true);
+					return;
+				}
+				try {
+					await requestJson("/api/members/retirement", {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ name: member.name, retired: false }),
+					});
+				} catch (error) {
+					showNotice("회원 복귀에 실패했습니다. " + error.message, true);
+					return;
+				}
+				retiredMembers = retiredMembers.filter(function (item) { return item !== member; });
+				members.push(member);
+				renderRetiredMembers();
+				renderMemberOptions();
+				renderNicknames();
+				renderMemberSearchResults();
+				renderMemberList();
+				renderMemberDetails();
+				renderTeamAttendees();
+				renderRecords();
+				showNotice("회원이 복귀했습니다.");
+			}
+
+			async function registerMember(event) {
+				event.preventDefault();
+				const name = document.getElementById("new-member-name").value.trim();
+				const nickname = document.getElementById("new-member-nickname").value.trim();
+				const region = document.getElementById("new-member-region").value.trim();
+				const gender = document.getElementById("new-member-gender").value;
+				if (!name || !isMemberGender(gender)) {
+					showNotice("회원 이름과 올바른 성별 정보를 입력해 주세요.", true);
+					return;
+				}
+				if (memberForNameOrNickname(name)) {
+					showNotice("이미 등록된 회원 이름 또는 닉네임입니다.", true);
+					return;
+				}
+				if (
+					nickname &&
+					(normalizeName(nickname) === normalizeName(name) || memberForNameOrNickname(nickname))
+				) {
+					showNotice("이미 사용 중인 닉네임입니다.", true);
+					return;
+				}
+				const member = {
+					name: name,
+					nicknames: nickname ? [nickname] : [],
+					region: region,
+					gender: gender,
+				};
+				try {
+					await requestJson("/api/members", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(member),
+					});
+				} catch (error) {
+					showNotice("회원 등록에 실패했습니다. " + error.message, true);
+					return;
+				}
+				members.push(member);
+				cacheLocalState();
+				renderMemberOptions();
+				renderNicknames();
+				renderMemberSearchResults();
+				renderMemberList();
+				renderTeamAttendees();
+				document.getElementById("member-register-form").reset();
+				document.getElementById("member-register-details").open = false;
+				showNotice("신규 회원을 등록했어요.");
+			}
+
+			function isValidClubMember(member) {
+				return member !== null &&
+					typeof member === "object" &&
+					!Array.isArray(member) &&
+					typeof member.name === "string" &&
+					Array.isArray(member.nicknames) &&
+					member.nicknames.every(function (nickname) { return typeof nickname === "string"; }) &&
+					typeof member.region === "string" &&
+					isMemberGender(member.gender);
+			}
+
 			function validateRemoteState(state) {
 				if (
 					!state ||
@@ -884,9 +1263,7 @@ export const page = String.raw`<!doctype html>
 					state.records.some(function (record) {
 						return !record || typeof record.id !== "string" || typeof record.date !== "string" || typeof record.name !== "string" || typeof record.course !== "string" || !Number.isInteger(record.score);
 					}) ||
-					state.members.some(function (member) {
-						return !member || typeof member.name !== "string" || !Array.isArray(member.nicknames) || member.nicknames.some(function (nickname) { return typeof nickname !== "string"; }) || typeof member.region !== "string";
-					})
+					state.members.some(function (member) { return !isValidClubMember(member); })
 				) {
 					throw new Error("서버의 공유 기록 형식이 올바르지 않습니다.");
 				}
@@ -909,6 +1286,7 @@ export const page = String.raw`<!doctype html>
 				}
 				renderMemberOptions();
 				renderNicknames();
+				renderTeamAttendees();
 				renderMemberList();
 				renderMemberSearchResults();
 				renderMemberDetails();
@@ -1023,10 +1401,10 @@ export const page = String.raw`<!doctype html>
 				document.getElementById("member-count").innerHTML = memberCount + "<small>명</small>";
 				document.getElementById("average-score").innerHTML = average === null
 					? "—<small>총타수</small>"
-					: '<span class="stat-over-par ' + overParClass(average) + '">' + formatOverPar(average) + "</span><small>PAR · " + average + "타</small>";
+					: '<span class="score ' + overParClass(average) + '">' + formatTotalScore(average) + "타</span><small>오버파 " + formatOverPar(average) + "</small>";
 				document.getElementById("best-score").innerHTML = best === null
 					? "—<small>총타수</small>"
-					: '<span class="stat-over-par ' + overParClass(best) + '">' + formatOverPar(best) + "</span><small>PAR · " + best + "타</small>";
+					: '<span class="score ' + overParClass(best) + '">' + formatTotalScore(best) + "타</span><small>오버파 " + formatOverPar(best) + "</small>";
 				document.getElementById("round-count").textContent = dayRecords.length + "개의 기록";
 
 				const content = document.getElementById("records-content");
@@ -1044,9 +1422,9 @@ export const page = String.raw`<!doctype html>
 					const member = memberForNameOrNickname(record.name);
 					const nicknameText = member ? member.nicknames.join(" · ") : "";
 					const nicknameMarkup = nicknameText ? "<small class='member-nicknames'>" + escapeHtml(nicknameText) + "</small>" : "";
-					return "<tr><td><span class='" + rankClass + "'>" + String(index + 1).padStart(2, "0") + "</span></td><td><div class='member-cell'><span class='member-avatar alt-" + (index % 4) + "'>" + escapeHtml(initials) + "</span><span class='member-info'><span class='member-full-name'>" + escapeHtml(record.name) + "</span>" + nicknameMarkup + "</span></div></td><td class='course-cell'>" + escapeHtml(record.course || "—") + "</td><td><span class='score " + noteClass + "'>" + overPar + "</span><span class='score-note'>" + record.score + "타</span></td><td><div class='action-cell'><button class='action-button' type='button' data-action='edit' data-id='" + escapeHtml(record.id) + "' aria-label='" + escapeHtml(record.name) + " 기록 수정'><svg viewBox='0 0 20 20' fill='none' aria-hidden='true'><path d='m12.5 5 2.5 2.5M4 16l3.5-.8L15.7 7a1.8 1.8 0 0 0-2.5-2.5L5 12.8 4 16Z' stroke='currentColor' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/></svg></button><button class='action-button delete' type='button' data-action='delete' data-id='" + escapeHtml(record.id) + "' aria-label='" + escapeHtml(record.name) + " 기록 삭제'><svg viewBox='0 0 20 20' fill='none' aria-hidden='true'><path d='M4.5 6h11m-9.5 0 .7 9h5.6l.7-9M8 6V4.5h4V6m-3 2v4m2-4v4' stroke='currentColor' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/></svg></button></div></td></tr>";
+					return "<tr><td><span class='" + rankClass + "'>" + String(index + 1).padStart(2, "0") + "</span></td><td><div class='member-cell'><span class='member-avatar alt-" + (index % 4) + "'>" + escapeHtml(initials) + "</span><span class='member-info'><span class='member-full-name'>" + escapeHtml(record.name) + "</span>" + nicknameMarkup + "</span></div></td><td class='course-cell'>" + escapeHtml(record.course || "—") + "</td><td><span class='score " + noteClass + "'>" + formatTotalScore(record.score) + "타</span><span class='score-note'>" + overPar + " 오버파</span></td><td><div class='action-cell'><button class='action-button' type='button' data-action='edit' data-id='" + escapeHtml(record.id) + "' aria-label='" + escapeHtml(record.name) + " 기록 수정'><svg viewBox='0 0 20 20' fill='none' aria-hidden='true'><path d='m12.5 5 2.5 2.5M4 16l3.5-.8L15.7 7a1.8 1.8 0 0 0-2.5-2.5L5 12.8 4 16Z' stroke='currentColor' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/></svg></button><button class='action-button delete' type='button' data-action='delete' data-id='" + escapeHtml(record.id) + "' aria-label='" + escapeHtml(record.name) + " 기록 삭제'><svg viewBox='0 0 20 20' fill='none' aria-hidden='true'><path d='M4.5 6h11m-9.5 0 .7 9h5.6l.7-9M8 6V4.5h4V6m-3 2v4m2-4v4' stroke='currentColor' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/></svg></button></div></td></tr>";
 				}).join("");
-				content.innerHTML = "<div class='table-wrap'><table><thead><tr><th scope='col'>순위</th><th scope='col'>회원</th><th scope='col'>골프장</th><th scope='col'>오버파</th><th scope='col'><span class='sr-only'>기록 관리</span></th></tr></thead><tbody>" + rows + "</tbody></table></div>";
+				content.innerHTML = "<div class='table-wrap'><table><thead><tr><th scope='col'>순위</th><th scope='col'>회원</th><th scope='col'>골프장</th><th scope='col'>타수</th><th scope='col'><span class='sr-only'>기록 관리</span></th></tr></thead><tbody>" + rows + "</tbody></table></div>";
 			}
 
 			function render() {
@@ -1145,7 +1523,6 @@ export const page = String.raw`<!doctype html>
 			document.getElementById("date-add-button").addEventListener("click", function () { openDialog(null); });
 			document.getElementById("close-dialog").addEventListener("click", function () { document.getElementById("score-dialog").close(); });
 			document.getElementById("cancel-dialog").addEventListener("click", function () { document.getElementById("score-dialog").close(); });
-			document.getElementById("minimum-attendance").addEventListener("input", updateMinimumAttendance);
 			document.getElementById("member-info-search").addEventListener("input", function () {
 				selectedMemberName = "";
 				renderMemberSearchResults();
@@ -1184,25 +1561,57 @@ export const page = String.raw`<!doctype html>
 				const record = records.find(function (item) { return item.id === button.dataset.editRound; });
 				if (record) openDialog(record);
 			});
-			document.getElementById("region-form").addEventListener("submit", async function (event) {
+			document.getElementById("team-attendee-list").addEventListener("change", updateTeamAttendeeCount);
+			document.getElementById("team-attendee-search").addEventListener("input", filterTeamAttendees);
+			document.getElementById("retire-member-button").addEventListener("click", retireMember);
+			document.getElementById("retired-member-details").addEventListener("toggle", function (event) {
+				if (event.currentTarget.open) void loadRetiredMembers();
+			});
+			document.getElementById("retired-member-list").addEventListener("click", function (event) {
+				void restoreRetiredMember(event);
+			});
+			document.getElementById("select-all-attendees").addEventListener("click", function () {
+				document.querySelectorAll('#team-attendee-list input[name="team-attendee"]').forEach(function (input) {
+					input.checked = true;
+				});
+				updateTeamAttendeeCount();
+			});
+			document.getElementById("clear-attendees").addEventListener("click", function () {
+				document.querySelectorAll('#team-attendee-list input[name="team-attendee"]').forEach(function (input) {
+					input.checked = false;
+				});
+				updateTeamAttendeeCount();
+			});
+			document.getElementById("generate-teams").addEventListener("click", generateTeams);
+			document.getElementById("member-register-form").addEventListener("submit", registerMember);
+			document.getElementById("member-info-form").addEventListener("submit", async function (event) {
 				event.preventDefault();
 				const member = members.find(function (item) { return normalizeName(item.name) === normalizeName(selectedMemberName); });
 				if (!member) {
-					showNotice("지역을 저장할 회원을 먼저 선택해 주세요.", true);
+					showNotice("정보를 저장할 회원을 먼저 선택해 주세요.", true);
 					return;
 				}
 				const region = document.getElementById("member-region").value.trim();
+				const gender = document.getElementById("member-gender").value;
+				if (!isMemberGender(gender)) {
+					showNotice("성별 선택이 올바르지 않습니다.", true);
+					return;
+				}
 				const previousMembers = members;
 				members = members.map(function (item) {
-					return item === member ? { name: item.name, nicknames: item.nicknames, region: region } : item;
+					return item === member
+						? { name: item.name, nicknames: item.nicknames, region: region, gender: gender }
+						: item;
 				});
 				const updatedMember = members.find(function (item) { return normalizeName(item.name) === normalizeName(member.name); });
 				if (!await saveMember(updatedMember)) {
 					members = previousMembers;
+					renderMemberDetails();
 					return;
 				}
 				renderMemberDetails();
-				showNotice("거주 지역을 저장했어요.");
+				renderTeamAttendees();
+				showNotice("회원 정보를 저장했어요.");
 			});
 			document.getElementById("nickname-list").addEventListener("submit", async function (event) {
 				const form = event.target.closest("[data-nickname-index]");
@@ -1238,7 +1647,7 @@ export const page = String.raw`<!doctype html>
 				const previousMembers = members;
 				members = members.map(function (item) {
 					return item === member
-						? { name: item.name, nicknames: item.nicknames.map(function (value, index) { return index === nicknameIndex ? nickname : value; }), region: item.region }
+						? { name: item.name, nicknames: item.nicknames.map(function (value, index) { return index === nicknameIndex ? nickname : value; }), region: item.region, gender: item.gender }
 						: item;
 				});
 				const updatedMember = members.find(function (item) { return normalizeName(item.name) === normalizeName(member.name); });
@@ -1323,6 +1732,7 @@ export const page = String.raw`<!doctype html>
 
 			renderMemberOptions();
 			renderNicknames();
+			renderTeamAttendees();
 			renderMemberPeriod();
 			renderMemberList();
 			renderMemberSearchResults();
