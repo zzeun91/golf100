@@ -1,12 +1,15 @@
 import { initialRecords } from "./initial-records";
 import { initialMembers } from "./initial-members";
-import { createBalancedTeams } from "./team-builder";
-import { createXlsxWorkbook } from "./xlsx";
+import { createBalancedTeams, parseTeamGroups, teamHandicap } from "./team-builder";
+import { createBackupWorkbook, createXlsxWorkbook } from "./xlsx";
 
 const initialRecordsJson = JSON.stringify(initialRecords).replaceAll("<", String.raw`\u003c`);
 const initialMembersJson = JSON.stringify(initialMembers).replaceAll("<", String.raw`\u003c`);
 const createBalancedTeamsSource = createBalancedTeams.toString();
+const teamHandicapSource = teamHandicap.toString();
+const parseTeamGroupsSource = parseTeamGroups.toString();
 const createXlsxWorkbookSource = createXlsxWorkbook.toString();
+const createBackupWorkbookSource = createBackupWorkbook.toString();
 
 export const page = String.raw`<!doctype html>
 <html lang="ko">
@@ -160,6 +163,25 @@ export const page = String.raw`<!doctype html>
 		.secondary-button { min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 8px; background: white; font-size: 12px; cursor: pointer; }
 		.heading-actions .secondary-button { min-height: 44px; }
 		.heading-actions .export-button { min-height: 32px; padding: 0 9px; font-size: 10px; }
+		#backup-dialog { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 32px); }
+		.backup-body { max-height: calc(100vh - 180px); overflow-y: auto; }
+		.backup-help, .backup-status { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+		.backup-status.error { color: #943f35; }
+		.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+		.backup-actions[hidden] { display: none; }
+		.backup-file input { height: auto; padding: 10px; }
+		.backup-conflicts { display: grid; max-height: 320px; gap: 8px; overflow-y: auto; }
+		.backup-conflict { padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; }
+		.backup-conflict summary { cursor: pointer; font-weight: 600; }
+		.backup-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+		.backup-compare pre { max-height: 180px; overflow: auto; margin: 4px 0; padding: 8px; background: #f5f6f2; font-size: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+		.backup-member-compare { width: 100%; margin: 8px 0; border-collapse: collapse; table-layout: fixed; }
+		.backup-member-compare th, .backup-member-compare td { padding: 6px; border: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }
+		.backup-member-compare th:first-child { width: 20%; }
+		.backup-member-compare .changed { background: #fff1d8; }
+		.backup-conflict select { width: 100%; min-height: 36px; border: 1px solid var(--line); border-radius: 7px; background: white; font: inherit; }
+		.backup-summary { padding: 10px; border-radius: 8px; background: var(--green-light); font-size: 11px; line-height: 1.6; }
+		.backup-summary ul { margin: 6px 0 0; padding-left: 20px; }
 		.export-button { display: inline-flex; align-items: center; gap: 6px; }
 		.export-button svg { width: 13px; height: 13px; }
 		.member-page-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
@@ -213,7 +235,7 @@ export const page = String.raw`<!doctype html>
 		.member-stat small { display: block; margin-top: 4px; color: #92998f; font-size: 10px; }
 		.member-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 		.member-section h4 { margin: 0 0 11px; font-size: 12px; }
-		.member-info-form { display: grid; grid-template-columns: minmax(100px, .55fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+		.member-info-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 8px; }
 		.member-info-form[hidden], .team-page[hidden] { display: none; }
 		.member-info-form select, .team-options select { width: 100%; height: 42px; padding: 0 9px; border: 1px solid #e2e7df; border-radius: 7px; background: white; font: inherit; font-size: 11px; }
 		.member-info-form .secondary-button { min-height: 42px; }
@@ -235,6 +257,11 @@ export const page = String.raw`<!doctype html>
 		.team-page { display: grid; gap: 14px; }
 		.team-setup-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: start; gap: 12px; }
 		.team-options, .team-attendees { padding: 18px; }
+		.team-saved { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 18px; }
+		.team-saved .field { flex: 1 1 240px; }
+		.team-saved select, .team-card-member select { width: 100%; min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: white; font: inherit; font-size: 11px; }
+		.team-result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+		.team-result-status { color: var(--muted); font-size: 11px; }
 		.team-options { display: grid; align-content: start; gap: 12px; }
 		.team-options h3, .team-panel-heading h3 { margin: 0; font-size: 13px; }
 		.team-check { display: flex; align-items: center; gap: 8px; font-size: 11px; cursor: pointer; }
@@ -256,8 +283,9 @@ export const page = String.raw`<!doctype html>
 		.team-card h3 { margin: 0 0 5px; font-size: 13px; }
 		.team-card-summary { margin: 0 0 11px; color: var(--muted); font-size: 10px; }
 		.team-card-members { display: grid; gap: 7px; }
-		.team-card-member { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
+		.team-card-member { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 11px; }
 		.team-card-member small { color: var(--muted); font-size: 9px; white-space: nowrap; }
+		.team-card-member select { grid-column: 1 / -1; }
 		.member-management-card { max-width: 720px; margin-bottom: 12px; }
 		.member-management-card > summary { display: flex; align-items: baseline; gap: 10px; padding: 14px 18px; cursor: pointer; list-style: none; }
 		.member-management-card > summary::-webkit-details-marker { display: none; }
@@ -310,6 +338,7 @@ export const page = String.raw`<!doctype html>
 			.history-row { grid-template-columns: 92px minmax(0, 1fr) 75px 28px; gap: 6px; font-size: 10px; }
 			.mode-tabs { max-width: 100%; overflow-x: auto; }
 			.team-setup-grid { grid-template-columns: 1fr; }
+			.backup-compare { grid-template-columns: 1fr; }
 			.member-register-fields { grid-template-columns: 1fr; }
 			.layout { grid-template-columns: 1fr; }
 			.calendar-card { padding: 17px 18px 13px; }
@@ -352,7 +381,7 @@ export const page = String.raw`<!doctype html>
 					<p class="heading-sub" id="page-subtitle">회원별 평균타수와 라운드 기록을 확인해요</p>
 				</div>
 				<div class="heading-actions">
-					<button class="secondary-button export-button" id="export-button" type="button"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 13v3h12v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>전체 기록 엑셀 다운로드</button>
+					<button class="secondary-button export-button" id="open-backup" type="button">데이터 백업 및 가져오기</button>
 				</div>
 			</div>
 			<nav class="mode-tabs" aria-label="페이지 선택">
@@ -398,6 +427,7 @@ export const page = String.raw`<!doctype html>
 								<form class="member-info-form" id="member-info-form" hidden>
 									<div class="field"><label for="member-gender">성별</label><select id="member-gender"><option value="unknown">미지정</option><option value="male">남성</option><option value="female">여성</option></select></div>
 									<div class="field"><label for="member-region">거주 지역</label><input id="member-region" maxlength="50" placeholder="예: 서울 송파구"></div>
+									<div class="field"><label for="member-handicap">직접 입력한 핸디 (파 대비)</label><input id="member-handicap" type="number" step="any" placeholder="예: 18"></div>
 									<button class="secondary-button" type="submit">정보 저장</button>
 								</form>
 							</div>
@@ -421,6 +451,7 @@ export const page = String.raw`<!doctype html>
 							<div class="field"><label for="new-member-nickname">닉네임 (선택)</label><input id="new-member-nickname" maxlength="30"></div>
 							<div class="field"><label for="new-member-region">거주 지역 (선택)</label><input id="new-member-region" maxlength="50" placeholder="예: 서울 송파구"></div>
 							<div class="field"><label for="new-member-gender">성별</label><select id="new-member-gender"><option value="unknown">미지정</option><option value="male">남성</option><option value="female">여성</option></select></div>
+							<div class="field"><label for="new-member-handicap">핸디 (선택, 파 대비)</label><input id="new-member-handicap" type="number" step="any" placeholder="예: 18"></div>
 						</div>
 						<button class="primary-button" type="submit">회원 등록</button>
 					</form>
@@ -428,14 +459,22 @@ export const page = String.raw`<!doctype html>
 			</section>
 			<section class="team-page" id="team-page" hidden aria-label="팀 편성">
 				<div class="member-page-heading"><h2>참석자 팀 편성</h2><p>최근 1년 평균 핸디를 기준으로 조건에 맞춰 팀을 나눕니다.</p></div>
+				<section class="card team-saved" aria-label="저장된 팀 편성">
+					<div class="field"><label for="saved-team-plans">저장된 팀 편성 불러오기</label><select id="saved-team-plans"><option value="">새 팀 편성</option></select></div>
+					<button class="secondary-button" id="load-team-plan" type="button">불러오기</button>
+					<button class="secondary-button" id="delete-team-plan" type="button" disabled>선택한 편성 삭제</button>
+					<button class="secondary-button" id="refresh-team-plans" type="button">목록 새로고침</button>
+					<button class="secondary-button" id="new-team-plan" type="button">새 편성</button>
+				</section>
 				<div class="team-setup-grid">
 					<section class="card team-options" aria-label="팀 편성 조건">
 						<h3>팀 조건</h3>
+						<div class="field"><label for="team-game-date">경기 날짜</label><input id="team-game-date" type="date" required></div>
 						<div class="field"><label for="team-handicap-mode">핸디 기준</label><select id="team-handicap-mode"><option value="screen">스크린</option><option value="field">필드</option></select></div>
 						<div class="field"><label for="team-count">팀 수</label><input id="team-count" type="number" min="1" step="1" value="2"></div>
 						<label class="team-check"><input id="balance-handicap" type="checkbox" checked><span>팀 합계 핸디를 비슷하게</span></label>
 						<label class="team-check"><input id="balance-gender" type="checkbox" checked><span>남녀 비율을 골고루</span></label>
-						<p class="team-help">성별은 회원 정보에서 지정합니다. 핸디 기록이 없는 참석자도 팀에 포함됩니다.</p>
+						<p class="team-help">선택한 기준의 최근 1년 기록이 없으면 회원이 직접 입력한 핸디를 사용합니다. 핸디가 없는 참석자도 팀에 포함됩니다.</p>
 					</section>
 					<section class="card team-attendees" aria-label="참석자 선택">
 						<div class="team-panel-heading"><h3>참석자 명단 <small id="team-attendee-count">0명 선택</small></h3><div><button class="text-button" id="select-all-attendees" type="button">전체 선택</button><button class="text-button" id="clear-attendees" type="button">선택 해제</button></div></div>
@@ -445,6 +484,10 @@ export const page = String.raw`<!doctype html>
 					</section>
 				</div>
 				<button class="primary-button" id="generate-teams" type="button">팀 편성하기</button>
+				<div class="team-result-actions">
+					<button class="secondary-button" id="save-team-plan" type="button" disabled>팀 편성 저장</button>
+					<span class="team-result-status" id="team-result-status" aria-live="polite">팀 편성 결과를 만든 후 저장할 수 있습니다.</span>
+				</div>
 				<div class="team-results" id="team-results" aria-live="polite"></div>
 			</section>
 			<div id="round-page" hidden>
@@ -496,6 +539,21 @@ export const page = String.raw`<!doctype html>
 		</footer>
 	</div>
 	<div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+	<dialog id="backup-dialog" aria-labelledby="backup-title">
+		<div class="dialog-head"><h2 id="backup-title">데이터 백업 및 가져오기</h2><button class="icon-button" id="close-backup" type="button" aria-label="백업 창 닫기">×</button></div>
+		<div class="dialog-body backup-body">
+			<p class="backup-help">회원 정보와 핸디, 탈퇴 회원, 스크린·필드 기록, 저장된 팀 편성을 내려받습니다. JSON 파일만 다시 가져올 수 있으며 엑셀은 확인용입니다. 개인 정보가 포함되므로 안전하게 보관하세요.</p>
+			<div class="backup-actions"><button class="secondary-button" id="download-backup" type="button">JSON 백업 다운로드</button><button class="secondary-button" id="download-backup-xlsx" type="button">엑셀 다운로드</button></div>
+			<div class="field backup-file"><label for="backup-file">JSON 백업 파일 가져오기</label><input id="backup-file" type="file" accept=".json,application/json"></div>
+			<div><button class="secondary-button" id="recheck-backup" type="button" disabled>충돌 다시 확인</button></div>
+			<p class="backup-help">동일한 회원은 표시하지 않습니다. 다른 회원 정보와 한쪽에만 있는 회원을 비교하고 처리 방법을 선택하세요. 회원을 삭제해도 기존 기록과 팀 편성은 보존됩니다.</p>
+			<p class="backup-status" id="backup-status" aria-live="polite">불러올 백업 파일을 선택해 주세요.</p>
+			<div class="backup-actions" id="backup-bulk-actions" hidden><button class="secondary-button" id="backup-skip-all" type="button">모두 유지·건너뛰기</button><button class="secondary-button" id="backup-overwrite-all" type="button">가능한 항목 덮어쓰기</button></div>
+			<div class="backup-conflicts" id="backup-conflicts"></div>
+			<div class="backup-summary" id="backup-summary" hidden></div>
+			<div class="backup-actions"><button class="secondary-button" id="review-backup" type="button" disabled>선택 내용 확인</button><button class="primary-button" id="import-backup" type="button" disabled>가져오기 확정</button></div>
+		</div>
+	</dialog>
 	<dialog id="score-dialog" aria-labelledby="dialog-title">
 		<form id="score-form">
 			<div class="dialog-head"><h2 id="dialog-title">라운드 기록 추가</h2><button class="icon-button" id="close-dialog" type="button" aria-label="닫기"><svg viewBox="0 0 20 20" fill="none"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
@@ -513,7 +571,10 @@ export const page = String.raw`<!doctype html>
 		(function () {
 			"use strict";
 			const createBalancedTeams = ${createBalancedTeamsSource};
+			const teamHandicap = ${teamHandicapSource};
+			const parseTeamGroups = ${parseTeamGroupsSource};
 			const createXlsxWorkbook = ${createXlsxWorkbookSource};
+			const createBackupWorkbook = ${createBackupWorkbookSource};
 		const pageParams = new URLSearchParams(window.location.search);
 		const IS_MEMBER_VIEW =
 			pageParams.get("view") === "members" ||
@@ -711,12 +772,217 @@ export const page = String.raw`<!doctype html>
 				return (rounded > 0 ? "+" : "-") + formatTotalScore(Math.abs(rounded));
 			}
 
+			let savedTeamPlans = [];
+			let currentTeamPlan = null;
+			let teamPlanDirty = false;
+			let teamPlanBusy = false;
+
+			function setTeamPlanBusy(busy) {
+				teamPlanBusy = busy;
+				["generate-teams", "saved-team-plans", "load-team-plan", "refresh-team-plans", "new-team-plan", "select-all-attendees", "clear-attendees", "team-attendee-search"].forEach(function (id) {
+					document.getElementById(id).disabled = busy;
+				});
+				document.getElementById("save-team-plan").disabled = busy || !currentTeamPlan;
+				document.getElementById("delete-team-plan").disabled = busy || !document.getElementById("saved-team-plans").value;
+				document.querySelectorAll("#team-results select, .team-options input, .team-options select, #team-attendee-list input").forEach(function (input) { input.disabled = busy; });
+			}
+
+			function renderSavedTeamPlans(selectedId) {
+				const select = document.getElementById("saved-team-plans");
+				select.innerHTML = '<option value="">저장된 편성을 선택하세요</option>' + savedTeamPlans.map(function (plan) {
+					const names = plan.teams.flat().slice(0, 3).map(function (member) { return member.name; }).join(", ");
+					const label = plan.date + " · " + names + " · " + plan.teams.length + "팀 · " + plan.id.slice(-6);
+					return '<option value="' + escapeHtml(plan.id) + '">' + escapeHtml(label) + "</option>";
+				}).join("");
+				select.value = selectedId || "";
+				document.getElementById("delete-team-plan").disabled = teamPlanBusy || !select.value;
+			}
+
+			function isValidTeamPlan(plan) {
+				return plan && typeof plan.id === "string" && plan.id.length > 0 &&
+					typeof plan.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(plan.date) &&
+					(plan.mode === "screen" || plan.mode === "field") &&
+					typeof plan.balanceHandicap === "boolean" && typeof plan.balanceGender === "boolean" &&
+					Number.isSafeInteger(plan.revision) && plan.revision > 0 &&
+					typeof plan.createdAt === "string" && typeof plan.updatedAt === "string" &&
+					parseTeamGroups(plan.teams) !== null;
+			}
+
+			async function refreshTeamPlans() {
+				const selectedId = document.getElementById("saved-team-plans").value;
+				setTeamPlanBusy(true);
+				try {
+					const plans = await requestJson("/api/team-plans");
+					if (!Array.isArray(plans) || plans.some(function (plan) { return !isValidTeamPlan(plan); })) {
+						throw new Error("서버의 팀 편성 목록 형식이 올바르지 않습니다.");
+					}
+					savedTeamPlans = plans;
+					renderSavedTeamPlans(selectedId);
+				} catch (error) {
+					showNotice("저장된 팀 편성 목록을 불러오지 못했습니다. " + error.message, true);
+				} finally {
+					setTeamPlanBusy(false);
+				}
+			}
+
+			function canDiscardTeamPlan() {
+				return !teamPlanDirty || window.confirm("저장하지 않은 팀 편성 변경 사항이 있습니다. 계속할까요?");
+			}
+
+			function renderTeamResults() {
+				const results = document.getElementById("team-results");
+				const status = document.getElementById("team-result-status");
+				document.getElementById("save-team-plan").disabled = teamPlanBusy || !currentTeamPlan;
+				if (!currentTeamPlan) {
+					results.innerHTML = "";
+					status.textContent = "팀 편성 결과를 만든 후 저장할 수 있습니다.";
+					return;
+				}
+				status.textContent = (currentTeamPlan.id ? "저장된 편성" : "새 편성") +
+					(teamPlanDirty ? " · 저장하지 않은 변경 사항" : " · 저장됨");
+				results.innerHTML = currentTeamPlan.teams.map(function (team, index) {
+					const knownHandicaps = team.filter(function (member) { return member.handicap !== null; });
+					const totalHandicap = knownHandicaps.reduce(function (sum, member) { return sum + member.handicap; }, 0);
+					const maleCount = team.filter(function (member) { return member.gender === "male"; }).length;
+					const femaleCount = team.filter(function (member) { return member.gender === "female"; }).length;
+					const unknownGenderCount = team.length - maleCount - femaleCount;
+					const handicapSummary = knownHandicaps.length
+						? "합계 핸디 " + formatHandicapValue(totalHandicap) + " · " + knownHandicaps.length + "/" + team.length + "명 기록"
+						: "핸디 기록 없음";
+					const genderSummary = "남 " + maleCount + " · 여 " + femaleCount + " · 미지정 " + unknownGenderCount;
+					const memberRows = team.map(function (member, memberIndex) {
+						const options = currentTeamPlan.teams.map(function (_, targetIndex) {
+							return '<option value="' + targetIndex + '"' + (index === targetIndex ? " selected" : "") + ">" + (targetIndex + 1) + "팀</option>";
+						}).join("");
+						return '<div class="team-card-member"><strong>' + escapeHtml(member.name) + '</strong><small>' + memberGenderLabel(member.gender) + " · " + (member.handicap === null ? "핸디 미등록" : formatHandicapValue(member.handicap)) + '</small><select aria-label="' + escapeHtml(member.name) + ' 팀 이동" data-team-index="' + index + '" data-member-index="' + memberIndex + '"' + (teamPlanBusy ? " disabled" : "") + ">" + options + "</select></div>";
+					}).join("");
+					return '<section class="team-card"><h3>' + (index + 1) + "팀</h3><p class=\"team-card-summary\">" + handicapSummary + "<br>" + genderSummary + "</p><div class=\"team-card-members\">" + memberRows + "</div></section>";
+				}).join("");
+			}
+
+			function loadTeamPlan() {
+				const id = document.getElementById("saved-team-plans").value;
+				const plan = savedTeamPlans.find(function (item) { return item.id === id; });
+				if (!plan) {
+					showNotice("불러올 팀 편성을 선택해 주세요.", true);
+					return;
+				}
+				if (!canDiscardTeamPlan()) return;
+				currentTeamPlan = { ...plan, teams: plan.teams.map(function (team) { return team.map(function (member) { return { ...member }; }); }) };
+				teamPlanDirty = false;
+				document.getElementById("team-game-date").value = plan.date;
+				document.getElementById("team-handicap-mode").value = plan.mode;
+				document.getElementById("team-count").value = plan.teams.length;
+				document.getElementById("balance-handicap").checked = plan.balanceHandicap;
+				document.getElementById("balance-gender").checked = plan.balanceGender;
+				const names = new Set(plan.teams.flat().map(function (member) { return normalizeName(member.name); }));
+				document.querySelectorAll('#team-attendee-list input[name="team-attendee"]').forEach(function (input) {
+					input.checked = names.has(normalizeName(input.value));
+				});
+				updateTeamAttendeeCount();
+				renderTeamResults();
+			}
+
+			function newTeamPlan() {
+				if (!canDiscardTeamPlan()) return;
+				resetTeamPlan();
+			}
+
+			function resetTeamPlan() {
+				currentTeamPlan = null;
+				teamPlanDirty = false;
+				document.getElementById("team-game-date").value = todayKey;
+				document.getElementById("saved-team-plans").value = "";
+				document.getElementById("delete-team-plan").disabled = true;
+				document.querySelectorAll('#team-attendee-list input[name="team-attendee"]').forEach(function (input) { input.checked = false; });
+				updateTeamAttendeeCount();
+				renderTeamResults();
+			}
+
+			async function deleteTeamPlan() {
+				if (teamPlanBusy) return;
+				const id = document.getElementById("saved-team-plans").value;
+				const plan = savedTeamPlans.find(function (item) { return item.id === id; });
+				if (!plan) {
+					showNotice("삭제할 팀 편성을 선택해 주세요.", true);
+					return;
+				}
+				const deletingCurrent = currentTeamPlan && currentTeamPlan.id === plan.id;
+				const names = plan.teams.flat().slice(0, 3).map(function (member) { return member.name; }).join(", ");
+				const warning = deletingCurrent && teamPlanDirty ? "\n저장하지 않은 변경 사항도 사라집니다." : "";
+				if (!window.confirm(plan.date + " · " + names + " · " + plan.teams.length + "팀 · " + plan.id.slice(-6) +
+					"\n선택한 편성을 삭제할까요? 회원과 라운드 기록은 유지됩니다." + warning)) return;
+				const revision = deletingCurrent ? currentTeamPlan.revision : plan.revision;
+				setTeamPlanBusy(true);
+				try {
+					const response = await requestJson("/api/team-plans", {
+						method: "DELETE",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ id: plan.id, revision: revision }),
+					});
+					if (!response || response.ok !== true) throw new Error("서버의 삭제 응답이 올바르지 않습니다.");
+					savedTeamPlans = savedTeamPlans.filter(function (item) { return item.id !== plan.id; });
+					if (deletingCurrent) resetTeamPlan();
+					renderSavedTeamPlans("");
+					showNotice("선택한 팀 편성을 삭제했어요.");
+				} catch (error) {
+					showNotice("팀 편성 삭제 여부를 확인하지 못했습니다. 목록을 새로고침해 주세요. " + error.message, true);
+				} finally {
+					setTeamPlanBusy(false);
+				}
+			}
+
+			async function saveTeamPlan() {
+				if (!currentTeamPlan || teamPlanBusy) return;
+				const dateInput = document.getElementById("team-game-date");
+				if (!dateInput.value || !dateInput.checkValidity()) {
+					showNotice("경기 날짜를 입력해 주세요.", true);
+					return;
+				}
+				const payload = {
+					date: dateInput.value,
+					mode: currentTeamPlan.mode,
+					balanceHandicap: currentTeamPlan.balanceHandicap,
+					balanceGender: currentTeamPlan.balanceGender,
+					teams: currentTeamPlan.teams,
+				};
+				const previous = currentTeamPlan;
+				setTeamPlanBusy(true);
+				try {
+					const response = await requestJson("/api/team-plans", {
+						method: previous.id ? "PUT" : "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(previous.id ? { ...payload, id: previous.id, revision: previous.revision } : payload),
+					});
+					if (previous.id) {
+						if (!response || response.id !== previous.id || response.revision !== previous.revision + 1) {
+							throw new Error("서버의 저장 응답이 올바르지 않습니다. 목록을 새로고침해 확인해 주세요.");
+						}
+						currentTeamPlan = { ...previous, ...payload, revision: response.revision, updatedAt: new Date().toISOString() };
+					} else {
+						if (!isValidTeamPlan(response)) {
+							throw new Error("서버의 저장 응답이 올바르지 않습니다. 목록을 새로고침해 확인해 주세요.");
+						}
+						currentTeamPlan = response;
+					}
+					teamPlanDirty = false;
+					savedTeamPlans = savedTeamPlans.filter(function (plan) { return plan.id !== currentTeamPlan.id; }).concat(currentTeamPlan);
+					savedTeamPlans.sort(function (left, right) { return right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt); });
+					renderSavedTeamPlans(currentTeamPlan.id);
+					renderTeamResults();
+					showNotice("팀 편성을 저장했어요.");
+				} catch (error) {
+					showNotice("팀 편성을 저장하지 못했습니다. " + error.message, true);
+				} finally {
+					setTeamPlanBusy(false);
+				}
+			}
+
 			async function generateTeams() {
 				const selectedNames = Array.from(
 					document.querySelectorAll('#team-attendee-list input[name="team-attendee"]:checked'),
 				).map(function (input) { return input.value; });
 				const teamCount = Number(document.getElementById("team-count").value);
-				const results = document.getElementById("team-results");
 				if (selectedNames.length === 0) {
 					showNotice("팀에 편성할 참석자를 선택해 주세요.", true);
 					return;
@@ -725,16 +991,18 @@ export const page = String.raw`<!doctype html>
 					showNotice("팀 수는 1부터 참석자 수 사이의 정수로 입력해 주세요.", true);
 					return;
 				}
+				if (currentTeamPlan && teamPlanDirty && !window.confirm("저장하지 않은 팀 편성 결과를 다시 만들까요?")) return;
 
-				const button = document.getElementById("generate-teams");
-				button.disabled = true;
-				results.textContent = "핸디 정보를 확인하고 팀을 편성하고 있습니다.";
+				const balanceHandicap = document.getElementById("balance-handicap").checked;
+				const balanceGender = document.getElementById("balance-gender").checked;
+				const mode = document.getElementById("team-handicap-mode").value;
+				setTeamPlanBusy(true);
 				try {
-					const mode = document.getElementById("team-handicap-mode").value;
 					const state = validateRemoteState(await requestJson("/api/data?mode=" + mode));
 					members = state.members;
 					cacheLocalState();
 					renderTeamAttendees();
+					setTeamPlanBusy(true);
 					const selectedSet = new Set(selectedNames.map(normalizeName));
 					const attendees = members.filter(function (member) {
 						return selectedSet.has(normalizeName(member.name));
@@ -750,43 +1018,28 @@ export const page = String.raw`<!doctype html>
 								record.date <= todayKey &&
 								aliases.has(normalizeName(record.name));
 						}).map(function (record) { return record.score; });
-						const average = scores.length
-							? scores.reduce(function (sum, score) { return sum + score; }, 0) / scores.length
-							: null;
 						return {
 							name: member.name,
 							gender: isMemberGender(member.gender) ? member.gender : "unknown",
-							handicap: average === null ? null : average - 72,
+							handicap: teamHandicap(scores, member.handicap),
 						};
 					});
-					const teams = createBalancedTeams(
-						participants,
-						teamCount,
-						document.getElementById("balance-handicap").checked,
-						document.getElementById("balance-gender").checked,
-					);
-					results.innerHTML = teams.map(function (team, index) {
-						const knownHandicaps = team.filter(function (member) { return member.handicap !== null; });
-						const totalHandicap = knownHandicaps.reduce(function (sum, member) {
-							return sum + member.handicap;
-						}, 0);
-						const maleCount = team.filter(function (member) { return member.gender === "male"; }).length;
-						const femaleCount = team.filter(function (member) { return member.gender === "female"; }).length;
-						const unknownGenderCount = team.length - maleCount - femaleCount;
-						const handicapSummary = knownHandicaps.length
-							? "합계 핸디 " + formatHandicapValue(totalHandicap) + " · " + knownHandicaps.length + "/" + team.length + "명 기록"
-							: "핸디 기록 없음";
-						const genderSummary = "남 " + maleCount + " · 여 " + femaleCount + " · 미지정 " + unknownGenderCount;
-						const memberRows = team.map(function (member) {
-							return '<div class="team-card-member"><strong>' + escapeHtml(member.name) + '</strong><small>' + memberGenderLabel(member.gender) + " · " + (member.handicap === null ? "핸디 미등록" : formatHandicapValue(member.handicap)) + "</small></div>";
-						}).join("");
-						return '<section class="team-card"><h3>' + (index + 1) + "팀</h3><p class=\"team-card-summary\">" + handicapSummary + "<br>" + genderSummary + "</p><div class=\"team-card-members\">" + memberRows + "</div></section>";
-					}).join("");
+					const teams = createBalancedTeams(participants, teamCount, balanceHandicap, balanceGender);
+					currentTeamPlan = {
+						id: currentTeamPlan ? currentTeamPlan.id : null,
+						revision: currentTeamPlan ? currentTeamPlan.revision : null,
+						createdAt: currentTeamPlan ? currentTeamPlan.createdAt : null,
+						mode: mode,
+						balanceHandicap: balanceHandicap,
+						balanceGender: balanceGender,
+						teams: teams,
+					};
+					teamPlanDirty = true;
+					renderTeamResults();
 				} catch (error) {
-					results.textContent = "팀 편성에 실패했습니다.";
 					showNotice("팀 편성에 실패했습니다. " + error.message, true);
 				} finally {
-					button.disabled = false;
+					setTeamPlanBusy(false);
 				}
 			}
 
@@ -818,12 +1071,12 @@ export const page = String.raw`<!doctype html>
 					const stored = localStorage.getItem(MEMBERS_STORAGE_KEY);
 					const parsed = stored === null ? [] : JSON.parse(stored);
 					if (!Array.isArray(parsed) || parsed.some(function (member) {
-						return !member || typeof member.name !== "string" || !Array.isArray(member.nicknames) || member.nicknames.some(function (nickname) { return typeof nickname !== "string"; }) || (member.region !== undefined && typeof member.region !== "string") || (member.gender !== undefined && !isMemberGender(member.gender));
+						return !member || typeof member.name !== "string" || !Array.isArray(member.nicknames) || member.nicknames.some(function (nickname) { return typeof nickname !== "string"; }) || (member.region !== undefined && typeof member.region !== "string") || (member.gender !== undefined && !isMemberGender(member.gender)) || (member.handicap !== undefined && member.handicap !== null && (typeof member.handicap !== "number" || !Number.isFinite(member.handicap)));
 					})) {
 						throw new Error("저장된 회원 정보의 형식이 올바르지 않습니다.");
 					}
 					const normalized = parsed.map(function (member) {
-						return { name: member.name, nicknames: member.nicknames, region: typeof member.region === "string" ? member.region : "", gender: isMemberGender(member.gender) ? member.gender : "unknown" };
+						return { name: member.name, nicknames: member.nicknames, region: typeof member.region === "string" ? member.region : "", gender: isMemberGender(member.gender) ? member.gender : "unknown", handicap: member.handicap == null ? null : member.handicap };
 					});
 					if (localStorage.getItem(INITIAL_MEMBERS_KEY) !== INITIAL_MEMBERS_VERSION) {
 						const existingByName = new Map(normalized.map(function (member) { return [normalizeName(member.name), member]; }));
@@ -835,6 +1088,7 @@ export const page = String.raw`<!doctype html>
 								nicknames: uniqueNicknames(member.nicknames.concat(existing ? existing.nicknames : [])),
 								region: existing ? existing.region : "",
 								gender: existing ? existing.gender : "unknown",
+								handicap: existing ? existing.handicap : null,
 							};
 						});
 						merged.push(...normalized.filter(function (member) { return !initialNames.has(normalizeName(member.name)); }));
@@ -1030,6 +1284,7 @@ export const page = String.raw`<!doctype html>
 					stats.innerHTML = "";
 					document.getElementById("member-region").value = "";
 					document.getElementById("member-gender").value = "unknown";
+					document.getElementById("member-handicap").value = "";
 					memberInfoForm.hidden = true;
 					retireButton.hidden = true;
 					history.innerHTML = '<div class="member-empty">회원별 라운드 기록이 여기에 표시됩니다.</div>';
@@ -1038,6 +1293,7 @@ export const page = String.raw`<!doctype html>
 				memberInfoForm.hidden = false;
 				retireButton.hidden = false;
 				document.getElementById("member-region").value = member.region || "";
+				document.getElementById("member-handicap").value = member.handicap === null ? "" : String(member.handicap);
 				document.getElementById("member-gender").value = isMemberGender(member.gender)
 					? member.gender
 					: "unknown";
@@ -1201,8 +1457,14 @@ export const page = String.raw`<!doctype html>
 				const nickname = document.getElementById("new-member-nickname").value.trim();
 				const region = document.getElementById("new-member-region").value.trim();
 				const gender = document.getElementById("new-member-gender").value;
+				const handicapInput = document.getElementById("new-member-handicap");
+				const handicap = handicapInput.value === "" ? null : handicapInput.valueAsNumber;
 				if (!name || !isMemberGender(gender)) {
 					showNotice("회원 이름과 올바른 성별 정보를 입력해 주세요.", true);
+					return;
+				}
+				if (handicap !== null && !Number.isFinite(handicap)) {
+					showNotice("올바른 핸디를 입력해 주세요.", true);
 					return;
 				}
 				if (memberForNameOrNickname(name)) {
@@ -1221,6 +1483,7 @@ export const page = String.raw`<!doctype html>
 					nicknames: nickname ? [nickname] : [],
 					region: region,
 					gender: gender,
+					handicap: handicap,
 				};
 				try {
 					await requestJson("/api/members", {
@@ -1252,7 +1515,8 @@ export const page = String.raw`<!doctype html>
 					Array.isArray(member.nicknames) &&
 					member.nicknames.every(function (nickname) { return typeof nickname === "string"; }) &&
 					typeof member.region === "string" &&
-					isMemberGender(member.gender);
+					isMemberGender(member.gender) &&
+					(member.handicap === null || (typeof member.handicap === "number" && Number.isFinite(member.handicap)));
 			}
 
 			function validateRemoteState(state) {
@@ -1444,61 +1708,312 @@ export const page = String.raw`<!doctype html>
 				document.getElementById("member-name").focus();
 			}
 
-			async function readExportRecords(mode) {
-				const state = await requestJson("/api/data?mode=" + mode);
-				if (!state || !Array.isArray(state.records)) {
-					throw new Error("서버에서 기록 목록을 확인할 수 없습니다.");
-				}
-				return state.records;
+			let backupCandidate = null;
+			let backupToken = "";
+			let backupReviewed = false;
+			let backupBusy = false;
+
+			function backupStatus(message, isError) {
+				const status = document.getElementById("backup-status");
+				status.textContent = message;
+				status.classList.toggle("error", Boolean(isError));
 			}
 
-			async function exportAllRecords() {
-				try {
-					const headers = ["라운드 날짜", "회원명", "닉네임", "골프장", "총타수", "오버파"];
-					function exportRows(sourceRecords) {
-						const rows = sourceRecords.slice().sort(function (left, right) {
-							return left.date.localeCompare(right.date) || left.name.localeCompare(right.name, "ko");
-						}).map(function (record) {
-							const member = memberForNameOrNickname(record.name);
-							return [
-								record.date,
-								member ? member.name : record.name,
-								member ? member.nicknames.join(", ") : "",
-								record.course || "",
-								record.score,
-								formatOverPar(record.score),
-							];
-						});
-						return [headers].concat(rows);
+			function setBackupBusy(busy) {
+				backupBusy = busy;
+				["download-backup", "download-backup-xlsx", "close-backup", "backup-file", "backup-skip-all", "backup-overwrite-all"].forEach(function (id) {
+					document.getElementById(id).disabled = busy;
+				});
+				document.getElementById("recheck-backup").disabled = busy || !backupCandidate;
+				document.getElementById("review-backup").disabled = busy || !backupCandidate || !backupToken;
+				document.getElementById("import-backup").disabled = busy || !backupReviewed;
+				document.querySelectorAll("#backup-conflicts select").forEach(function (select) { select.disabled = busy; });
+			}
+
+			function invalidateBackupReview() {
+				backupReviewed = false;
+				document.getElementById("backup-summary").hidden = true;
+				document.getElementById("import-backup").disabled = true;
+			}
+
+			function formatBackupDetails(type, item) {
+				if (type === "member") {
+					return "이름: " + item.name + "\n닉네임: " + (item.nicknames.join(", ") || "없음") +
+						"\n지역: " + (item.region || "없음") + "\n성별: " + memberGenderLabel(item.gender) +
+						"\n입력 핸디: " + (item.handicap === null ? "없음" : item.handicap) +
+						"\n회원 상태: " + (item.status === "retired" ? "탈퇴" : "활동");
+				}
+				if (type === "record") {
+					return "기록 ID: " + item.id + "\n기준: " + (item.mode === "screen" ? "스크린" : "필드") +
+						"\n날짜: " + item.date + "\n회원: " + item.name + "\n골프장: " + (item.course || "없음") +
+						"\n타수: " + item.score;
+				}
+				return "편성 ID: " + item.id + "\n경기 날짜: " + item.date +
+					"\n기준: " + (item.mode === "screen" ? "스크린" : "필드") +
+					"\n핸디 균형: " + (item.balanceHandicap ? "사용" : "미사용") +
+					"\n성별 균형: " + (item.balanceGender ? "사용" : "미사용") +
+					"\n수정 버전: " + item.revision + "\n생성: " + item.createdAt + "\n수정: " + item.updatedAt +
+					"\n" + item.teams.map(function (team, index) {
+						return (index + 1) + "팀: " + (team.length ? team.map(function (member) {
+							return member.name + " (" + memberGenderLabel(member.gender) + ", 핸디 " + (member.handicap === null ? "없음" : member.handicap) + ")";
+						}).join(", ") : "없음");
+					}).join("\n");
+			}
+
+			function renderBackupConflicts(conflicts) {
+				const labels = { member: "회원", record: "라운드 기록", teamPlan: "팀 편성" };
+				document.getElementById("backup-conflicts").innerHTML = conflicts.map(function (conflict, index) {
+					const item = conflict.incoming || conflict.existing;
+					const title = conflict.type === "member" ? item.name : conflict.type === "record"
+						? item.date + " · " + item.name + " · " + item.score + "타"
+						: item.date + " · " + item.teams.length + "팀";
+					const choiceLabels = {
+						skip: conflict.existing ? "현재 데이터 유지" : "백업 회원 추가하지 않기",
+						overwrite: "백업 내용으로 덮어쓰기",
+						add: conflict.type === "member" ? "백업 회원 추가" : "별도 항목으로 추가",
+						delete: "현재 회원 삭제 (기록·팀 편성 보존)",
+					};
+					const options = conflict.choices.map(function (choice) {
+						return '<option value="' + escapeHtml(choice) + '">' + escapeHtml(choiceLabels[choice]) + "</option>";
+					}).join("");
+					let comparison;
+					let condition = "";
+					if (conflict.type === "member") {
+						condition = !conflict.existing ? " · 백업에만 존재" : !conflict.incoming ? " · 현재에만 존재" : " · 정보 다름";
+						const fields = [
+							["이름", "name"], ["닉네임", "nicknames"], ["지역", "region"],
+							["성별", "gender"], ["입력 핸디", "handicap"], ["회원 상태", "status"],
+						];
+						function display(member, key) {
+							if (!member) return "없음";
+							if (key === "nicknames") return member.nicknames.join(", ") || "없음";
+							if (key === "gender") return memberGenderLabel(member.gender);
+							if (key === "handicap") return member.handicap === null ? "없음" : String(member.handicap);
+							if (key === "status") return member.status === "retired" ? "탈퇴" : "활동";
+							return member[key] || "없음";
+						}
+						comparison = '<table class="backup-member-compare"><thead><tr><th>항목</th><th>현재 데이터</th><th>백업 데이터</th></tr></thead><tbody>' +
+							fields.map(function (field) {
+								const key = field[1];
+								let different = !conflict.existing || !conflict.incoming;
+								if (!different) {
+									const left = conflict.existing[key];
+									const right = conflict.incoming[key];
+									different = key === "nicknames" ? JSON.stringify(left.slice().sort()) !== JSON.stringify(right.slice().sort()) :
+										key === "name" ? left.trim().toLocaleLowerCase("ko") !== right.trim().toLocaleLowerCase("ko") : left !== right;
+								}
+								return '<tr' + (different ? ' class="changed"' : "") + '><th scope="row">' + escapeHtml(field[0]) + "</th><td>" + escapeHtml(display(conflict.existing, key)) + "</td><td>" + escapeHtml(display(conflict.incoming, key)) + "</td></tr>";
+							}).join("") + "</tbody></table>";
+					} else {
+						comparison = '<div class="backup-compare"><div><strong>현재 데이터</strong><pre>' + escapeHtml(formatBackupDetails(conflict.type, conflict.existing)) + '</pre></div><div><strong>백업 데이터</strong><pre>' + escapeHtml(formatBackupDetails(conflict.type, conflict.incoming)) + "</pre></div></div>";
 					}
-					const [screenRecords, fieldRecords] = await Promise.all([
-						readExportRecords("screen"),
-						readExportRecords("field"),
-					]);
-					const screenRows = exportRows(screenRecords);
-					const fieldRows = exportRows(fieldRecords);
-					const workbook = createXlsxWorkbook([
-						{ name: "스크린 핸디", rows: screenRows },
-						{ name: "필드 핸디", rows: fieldRows },
-					]);
-					const blob = new Blob([workbook], {
-						type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-					});
-					const downloadLink = document.createElement("a");
+					return '<div class="backup-conflict"><details' + (conflict.type === "member" ? " open" : "") + '><summary>' + escapeHtml(labels[conflict.type] + " " + (index + 1) + " · " + title + condition) + "</summary>" + comparison + '</details><label for="backup-choice-' + index + '">처리 방법</label><select id="backup-choice-' + index + '" data-conflict="' + escapeHtml(conflict.key) + '"><option value="">선택해 주세요</option>' + options + "</select></div>";
+				}).join("");
+				document.getElementById("backup-bulk-actions").hidden = conflicts.length === 0;
+			}
+
+			async function downloadBackup(format) {
+				setBackupBusy(true);
+				try {
+					const backup = await requestJson("/api/backup");
+					if (!backup || backup.version !== 1 || !Array.isArray(backup.members) || !Array.isArray(backup.records) || !Array.isArray(backup.teamPlans)) {
+						throw new Error("서버의 백업 데이터 형식이 올바르지 않습니다.");
+					}
+					const blob = format === "xlsx"
+						? new Blob([createBackupWorkbook(backup)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })
+						: new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
 					const url = URL.createObjectURL(blob);
-					downloadLink.href = url;
-					downloadLink.download = "내일은깨백_전체기록_" + dateKey(new Date()) + ".xlsx";
-					document.body.appendChild(downloadLink);
-					downloadLink.click();
-					downloadLink.remove();
+					const link = document.createElement("a");
+					link.href = url;
+					link.download = "내일은깨백_백업_" + dateKey(new Date()) + "." + format;
+					document.body.appendChild(link);
+					link.click();
+					link.remove();
 					window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-					showNotice("스크린·필드 전체 기록을 엑셀 파일로 내려받았어요.");
+					backupStatus(format === "xlsx" ? "엑셀 확인용 파일을 다운로드했습니다. 복원하려면 JSON 백업이 필요합니다." : "JSON 백업 파일을 다운로드했습니다.");
 				} catch (error) {
-					showNotice("엑셀 내보내기에 실패했습니다. " + error.message, true);
+					backupStatus("백업 파일을 만들지 못했습니다. " + error.message, true);
+				} finally {
+					setBackupBusy(false);
 				}
 			}
 
-			document.getElementById("export-button").addEventListener("click", exportAllRecords);
+			async function checkBackup() {
+				if (!backupCandidate) return;
+				backupToken = "";
+				invalidateBackupReview();
+				document.getElementById("backup-conflicts").innerHTML = "";
+				document.getElementById("backup-bulk-actions").hidden = true;
+				setBackupBusy(true);
+				backupStatus("백업 파일과 기존 데이터를 비교하고 있습니다.");
+				try {
+					const result = await requestJson("/api/backup/preview", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ backup: backupCandidate }),
+					});
+					if (!result || typeof result.token !== "string" || !Array.isArray(result.conflicts) || result.conflicts.some(function (conflict) {
+						return !conflict || typeof conflict.key !== "string" ||
+							!["member", "record", "teamPlan"].includes(conflict.type) ||
+							(!conflict.incoming && !conflict.existing) ||
+							(conflict.type !== "member" && (!conflict.incoming || !conflict.existing)) || !Array.isArray(conflict.choices) ||
+							conflict.choices.some(function (choice) { return !["skip", "overwrite", "add", "delete"].includes(choice); });
+					})) throw new Error("서버의 충돌 확인 결과가 올바르지 않습니다.");
+					backupToken = result.token;
+					renderBackupConflicts(result.conflicts);
+					backupStatus(result.conflicts.length ? "충돌 " + result.conflicts.length + "건을 확인하고 각 처리 방법을 선택해 주세요." : "충돌이 없습니다. 선택 내용을 확인해 주세요.");
+				} catch (error) {
+					backupStatus("백업 파일을 확인하지 못했습니다. " + error.message, true);
+				} finally {
+					setBackupBusy(false);
+				}
+			}
+
+			async function readBackupFile(event) {
+				const file = event.target.files[0];
+				backupCandidate = null;
+				backupToken = "";
+				invalidateBackupReview();
+				document.getElementById("backup-conflicts").innerHTML = "";
+				document.getElementById("backup-bulk-actions").hidden = true;
+				if (!file) {
+					backupStatus("불러올 백업 파일을 선택해 주세요.");
+					setBackupBusy(false);
+					return;
+				}
+				event.target.value = "";
+				setBackupBusy(true);
+				try {
+					const parsed = JSON.parse(await file.text());
+					if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+						throw new Error("백업 파일의 형식이 올바르지 않습니다.");
+					}
+					backupCandidate = parsed;
+				} catch (error) {
+					backupStatus("백업 파일을 읽지 못했습니다. " + error.message, true);
+					setBackupBusy(false);
+					return;
+				}
+				await checkBackup();
+			}
+
+			function selectedBackupDecisions() {
+				const decisions = Object.create(null);
+				const selects = document.querySelectorAll("#backup-conflicts select[data-conflict]");
+				for (const select of selects) {
+					if (!select.value) throw new Error("모든 충돌 항목의 처리 방법을 선택해 주세요.");
+					decisions[select.dataset.conflict] = select.value;
+				}
+				return decisions;
+			}
+
+			async function reviewBackup() {
+				let decisions;
+				try {
+					decisions = selectedBackupDecisions();
+				} catch (error) {
+					backupStatus(error.message, true);
+					return;
+				}
+				invalidateBackupReview();
+				setBackupBusy(true);
+				try {
+					const result = await requestJson("/api/backup/preview", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ backup: backupCandidate, token: backupToken, decisions: decisions }),
+					});
+					const summary = result && result.summary;
+					if (!summary || !Number.isInteger(summary.members) || !Number.isInteger(summary.records) || !Number.isInteger(summary.teamPlans) || !Array.isArray(summary.excludedNicknames) || !Array.isArray(summary.relinkedRecords) || !Array.isArray(summary.deletedMembers) || !Array.isArray(summary.unregisteredRecords)) {
+						throw new Error("서버의 가져오기 확인 결과가 올바르지 않습니다.");
+					}
+					const excluded = summary.excludedNicknames.map(function (item) {
+						return "<li>" + escapeHtml(item.member + " · " + item.nickname + " (" + item.reason + ")") + "</li>";
+					}).join("");
+					const relinked = summary.relinkedRecords.map(function (item) {
+						return "<li>" + escapeHtml(item.id + " · " + item.from + " → " + item.name) + "</li>";
+					}).join("");
+					const deleted = summary.deletedMembers.map(function (item) {
+						return "<li>" + escapeHtml(item.name) + "</li>";
+					}).join("");
+					const unregistered = summary.unregisteredRecords.map(function (item) {
+						return "<li>" + escapeHtml(item.date + " · " + item.name + " · " + item.score + "타 (" + (item.mode === "screen" ? "스크린" : "필드") + ")") + "</li>";
+					}).join("");
+					const summaryElement = document.getElementById("backup-summary");
+					summaryElement.innerHTML = "<strong>적용 예정: 회원 " + summary.members + "명 · 라운드 기록 " + summary.records + "건 · 팀 편성 " + summary.teamPlans + "건</strong>" +
+						(excluded ? "<p>중복되어 제외할 닉네임:</p><ul>" + excluded + "</ul>" : "<p>제외할 닉네임이 없습니다.</p>") +
+						(relinked ? "<p>회원 삭제 또는 닉네임 변경 후에도 기록을 보존하도록 기존 기록의 이름을 연결합니다:</p><ul>" + relinked + "</ul>" : "") +
+						(deleted ? "<p>삭제할 회원 (기존 라운드 기록과 팀 편성은 보존):</p><ul>" + deleted + "</ul>" : "") +
+						(unregistered ? "<p>회원을 추가하지 않아 회원 정보 없이 가져올 기록:</p><ul>" + unregistered + "</ul>" : "");
+					summaryElement.hidden = false;
+					backupReviewed = true;
+					backupStatus("적용 내용과 제외할 닉네임을 확인한 뒤 가져오기를 확정해 주세요.");
+				} catch (error) {
+					backupStatus("선택 내용을 확인하지 못했습니다. " + error.message + " 충돌을 다시 확인해 주세요.", true);
+				} finally {
+					setBackupBusy(false);
+				}
+			}
+
+			async function importBackupFile() {
+				if (!backupCandidate || !backupToken || !backupReviewed) return;
+				const decisions = selectedBackupDecisions();
+				setBackupBusy(true);
+				backupStatus("백업 데이터를 가져오고 있습니다.");
+				try {
+					await requestJson("/api/backup/import", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ backup: backupCandidate, token: backupToken, decisions: decisions }),
+					});
+				} catch (error) {
+					invalidateBackupReview();
+					backupStatus("가져오기를 완료했는지 확인하지 못했습니다. " + error.message + " 충돌을 다시 확인해 주세요.", true);
+					setBackupBusy(false);
+					return;
+				}
+				backupCandidate = null;
+				backupToken = "";
+				invalidateBackupReview();
+				document.getElementById("backup-conflicts").innerHTML = "";
+				document.getElementById("backup-bulk-actions").hidden = true;
+				backupStatus("불러올 백업 파일을 선택해 주세요.");
+				setBackupBusy(false);
+				document.getElementById("backup-dialog").close();
+				try {
+					const state = validateRemoteState(await requestJson("/api/data?mode=" + HANDICAP_MODE));
+					applyRemoteState(state, false);
+					if (document.getElementById("retired-member-details").open) await loadRetiredMembers();
+					if (IS_TEAM_VIEW) await refreshTeamPlans();
+					showNotice("백업 데이터를 가져왔어요.");
+				} catch (error) {
+					showNotice("백업은 가져왔지만 화면을 새로고침하지 못했습니다. 페이지를 다시 열어 주세요. " + error.message, true);
+				}
+			}
+
+			document.getElementById("open-backup").addEventListener("click", function () { document.getElementById("backup-dialog").showModal(); });
+			document.getElementById("close-backup").addEventListener("click", function () { if (!backupBusy) document.getElementById("backup-dialog").close(); });
+			document.getElementById("backup-dialog").addEventListener("cancel", function (event) { if (backupBusy) event.preventDefault(); });
+			document.getElementById("download-backup").addEventListener("click", function () { downloadBackup("json"); });
+			document.getElementById("download-backup-xlsx").addEventListener("click", function () { downloadBackup("xlsx"); });
+			document.getElementById("backup-file").addEventListener("change", readBackupFile);
+			document.getElementById("recheck-backup").addEventListener("click", checkBackup);
+			document.getElementById("backup-conflicts").addEventListener("change", function () {
+				if (backupReviewed) backupStatus("선택이 변경되었습니다. 선택 내용을 다시 확인해 주세요.");
+				invalidateBackupReview();
+			});
+			["skip", "overwrite"].forEach(function (choice) {
+				document.getElementById("backup-" + choice + "-all").addEventListener("click", function () {
+					document.querySelectorAll("#backup-conflicts select[data-conflict]").forEach(function (select) {
+						if (Array.from(select.options).some(function (option) { return option.value === choice; })) select.value = choice;
+						else if (choice === "overwrite") select.value = "skip";
+					});
+					if (backupReviewed) backupStatus("선택이 변경되었습니다. 선택 내용을 다시 확인해 주세요.");
+					invalidateBackupReview();
+				});
+			});
+			document.getElementById("review-backup").addEventListener("click", reviewBackup);
+			document.getElementById("import-backup").addEventListener("click", importBackupFile);
 			document.getElementById("previous-month").addEventListener("click", function () {
 				visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1);
 				renderCalendar();
@@ -1583,6 +2098,40 @@ export const page = String.raw`<!doctype html>
 				updateTeamAttendeeCount();
 			});
 			document.getElementById("generate-teams").addEventListener("click", generateTeams);
+			document.getElementById("load-team-plan").addEventListener("click", loadTeamPlan);
+			document.getElementById("saved-team-plans").addEventListener("change", function (event) {
+				document.getElementById("delete-team-plan").disabled = teamPlanBusy || !event.target.value;
+			});
+			document.getElementById("delete-team-plan").addEventListener("click", deleteTeamPlan);
+			document.getElementById("refresh-team-plans").addEventListener("click", refreshTeamPlans);
+			document.getElementById("new-team-plan").addEventListener("click", newTeamPlan);
+			document.getElementById("save-team-plan").addEventListener("click", saveTeamPlan);
+			document.getElementById("team-game-date").value = todayKey;
+			document.getElementById("team-game-date").addEventListener("input", function () {
+				if (currentTeamPlan) {
+					teamPlanDirty = true;
+					renderTeamResults();
+				}
+			});
+			document.getElementById("team-results").addEventListener("change", function (event) {
+				const select = event.target.closest("select[data-team-index]");
+				if (!select || !currentTeamPlan || teamPlanBusy) return;
+				const from = Number(select.dataset.teamIndex);
+				const memberIndex = Number(select.dataset.memberIndex);
+				const to = Number(select.value);
+				if (!Number.isInteger(from) || !Number.isInteger(memberIndex) || !Number.isInteger(to) ||
+					!currentTeamPlan.teams[from] || !currentTeamPlan.teams[to] ||
+					!currentTeamPlan.teams[from][memberIndex] || from === to) return;
+				const member = currentTeamPlan.teams[from].splice(memberIndex, 1)[0];
+				currentTeamPlan.teams[to].push(member);
+				teamPlanDirty = true;
+				renderTeamResults();
+			});
+			window.addEventListener("beforeunload", function (event) {
+				if (!teamPlanDirty) return;
+				event.preventDefault();
+				event.returnValue = "";
+			});
 			document.getElementById("member-register-form").addEventListener("submit", registerMember);
 			document.getElementById("member-info-form").addEventListener("submit", async function (event) {
 				event.preventDefault();
@@ -1593,14 +2142,20 @@ export const page = String.raw`<!doctype html>
 				}
 				const region = document.getElementById("member-region").value.trim();
 				const gender = document.getElementById("member-gender").value;
+				const handicapInput = document.getElementById("member-handicap");
+				const handicap = handicapInput.value === "" ? null : handicapInput.valueAsNumber;
 				if (!isMemberGender(gender)) {
 					showNotice("성별 선택이 올바르지 않습니다.", true);
+					return;
+				}
+				if (handicap !== null && !Number.isFinite(handicap)) {
+					showNotice("올바른 핸디를 입력해 주세요.", true);
 					return;
 				}
 				const previousMembers = members;
 				members = members.map(function (item) {
 					return item === member
-						? { name: item.name, nicknames: item.nicknames, region: region, gender: gender }
+						? { name: item.name, nicknames: item.nicknames, region: region, gender: gender, handicap: handicap }
 						: item;
 				});
 				const updatedMember = members.find(function (item) { return normalizeName(item.name) === normalizeName(member.name); });
@@ -1647,7 +2202,7 @@ export const page = String.raw`<!doctype html>
 				const previousMembers = members;
 				members = members.map(function (item) {
 					return item === member
-						? { name: item.name, nicknames: item.nicknames.map(function (value, index) { return index === nicknameIndex ? nickname : value; }), region: item.region, gender: item.gender }
+						? { name: item.name, nicknames: item.nicknames.map(function (value, index) { return index === nicknameIndex ? nickname : value; }), region: item.region, gender: item.gender, handicap: item.handicap }
 						: item;
 				});
 				const updatedMember = members.find(function (item) { return normalizeName(item.name) === normalizeName(member.name); });
@@ -1743,6 +2298,7 @@ export const page = String.raw`<!doctype html>
 			});
 			window.addEventListener("focus", function () { void refreshSharedState(); });
 			void synchronizeWithDatabase();
+			if (IS_TEAM_VIEW) void refreshTeamPlans();
 		})();
 	</script>
 </body>

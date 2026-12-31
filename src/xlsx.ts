@@ -1,3 +1,5 @@
+import type { Backup } from "./backup";
+
 type WorkbookSheet = {
 	name: string;
 	rows: Array<Array<string | number>>;
@@ -31,6 +33,7 @@ export function createXlsxWorkbook(sheets: Array<WorkbookSheet>): Uint8Array {
 			column = String.fromCharCode(65 + remainder) + column;
 			index = Math.floor((index - 1) / columnBase);
 		}
+
 		return column;
 	};
 
@@ -222,4 +225,95 @@ export function createXlsxWorkbook(sheets: Array<WorkbookSheet>): Uint8Array {
 		offset += chunk.length;
 	});
 	return result;
+}
+
+export function createBackupWorkbook(backup: Backup): Uint8Array {
+	const memberByName = new Map<string, Backup["members"][number] | null>();
+	for (const member of backup.members) {
+		for (const name of [member.name, ...member.nicknames]) {
+			const key = name.trim().toLocaleLowerCase("ko");
+			const previous = memberByName.get(key);
+			memberByName.set(
+				key,
+				previous === undefined || previous?.name === member.name ? member : null,
+			);
+		}
+	}
+	const genderLabels = { male: "남성", female: "여성", unknown: "미지정" };
+	const memberRows: WorkbookSheet["rows"] = [
+		["이름", "닉네임", "지역", "성별", "입력 핸디", "회원 상태"],
+		...backup.members.map((member) => [
+			member.name,
+			JSON.stringify(member.nicknames),
+			member.region,
+			genderLabels[member.gender],
+			member.handicap === null ? "" : member.handicap,
+			member.status === "retired" ? "탈퇴" : "활동",
+		]),
+	];
+	const recordRows = (mode: "screen" | "field"): WorkbookSheet["rows"] => [
+		["기록 ID", "날짜", "기록 이름", "회원명", "닉네임", "골프장", "총타수", "오버파"],
+		...backup.records
+			.filter((record) => record.mode === mode)
+			.map((record) => {
+				const member = memberByName.get(record.name.trim().toLocaleLowerCase("ko"));
+				return [
+					record.id,
+					record.date,
+					record.name,
+					member ? member.name : "",
+					member ? member.nicknames.join(", ") : "",
+					record.course,
+					record.score,
+					record.score - 72,
+				];
+			}),
+	];
+	const planRows: WorkbookSheet["rows"] = [
+		[
+			"편성 ID",
+			"경기 날짜",
+			"기준",
+			"핸디 균형",
+			"성별 균형",
+			"팀 수",
+			"수정 버전",
+			"생성 시각",
+			"수정 시각",
+		],
+		...backup.teamPlans.map((plan) => [
+			plan.id,
+			plan.date,
+			plan.mode === "screen" ? "스크린" : "필드",
+			plan.balanceHandicap ? "사용" : "미사용",
+			plan.balanceGender ? "사용" : "미사용",
+			plan.teams.length,
+			plan.revision,
+			plan.createdAt,
+			plan.updatedAt,
+		]),
+	];
+	const participantRows: WorkbookSheet["rows"] = [
+		["편성 ID", "팀 번호", "회원명", "성별", "핸디"],
+		...backup.teamPlans.flatMap((plan) =>
+			plan.teams.flatMap((team, index) =>
+				team.length
+					? team.map((member) => [
+							plan.id,
+							index + 1,
+							member.name,
+							genderLabels[member.gender],
+							member.handicap === null ? "" : member.handicap,
+						])
+					: [[plan.id, index + 1, "", "", ""]],
+			),
+		),
+	];
+	return createXlsxWorkbook([
+		{ name: "회원", rows: memberRows },
+		{ name: "스크린 기록", rows: recordRows("screen") },
+		{ name: "필드 기록", rows: recordRows("field") },
+		{ name: "팀 편성", rows: planRows },
+		{ name: "팀 구성", rows: participantRows },
+	]);
 }

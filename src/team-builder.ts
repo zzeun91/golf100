@@ -6,6 +6,59 @@ export type TeamParticipant = {
 	handicap: number | null;
 };
 
+export function parseTeamGroups(value: unknown): Array<Array<TeamParticipant>> | null {
+	if (!Array.isArray(value) || value.length === 0 || value.length > 500) {
+		return null;
+	}
+	const inputTeams: Array<unknown> = value;
+	const names = new Set<string>();
+	const teams: Array<Array<TeamParticipant>> = [];
+	for (const team of inputTeams) {
+		if (!Array.isArray(team)) {
+			return null;
+		}
+		const inputParticipants: Array<unknown> = team;
+		const participants: Array<TeamParticipant> = [];
+		for (const participant of inputParticipants) {
+			if (
+				!participant ||
+				typeof participant !== "object" ||
+				!("name" in participant) ||
+				typeof participant.name !== "string" ||
+				!participant.name.trim() ||
+				participant.name.length > 30 ||
+				!("gender" in participant) ||
+				(participant.gender !== "male" &&
+					participant.gender !== "female" &&
+					participant.gender !== "unknown") ||
+				!("handicap" in participant) ||
+				(participant.handicap !== null &&
+					(typeof participant.handicap !== "number" || !Number.isFinite(participant.handicap)))
+			) {
+				return null;
+			}
+			const name = participant.name.trim();
+			const key = name.toLocaleLowerCase("ko");
+			if (names.has(key)) {
+				return null;
+			}
+			names.add(key);
+			if (names.size > 500) {
+				return null;
+			}
+			participants.push({ name, gender: participant.gender, handicap: participant.handicap });
+		}
+		teams.push(participants);
+	}
+	return names.size ? teams : null;
+}
+
+export function teamHandicap(scores: Array<number>, memberHandicap: number | null): number | null {
+	return scores.length
+		? scores.reduce((sum, score) => sum + score, 0) / scores.length - 72
+		: memberHandicap;
+}
+
 export function createBalancedTeams(
 	participants: Array<TeamParticipant>,
 	teamCount: number,

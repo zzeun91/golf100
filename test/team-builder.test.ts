@@ -1,5 +1,13 @@
 import { expect, it } from "vite-plus/test";
-import { createBalancedTeams } from "../src/team-builder";
+import { createBalancedTeams, teamHandicap } from "../src/team-builder";
+
+it("prefers recorded averages and otherwise uses the member's handicap", () => {
+	expect(teamHandicap([80, 84], 25)).toBe(10);
+	expect(teamHandicap([72], 25)).toBe(0);
+	expect(teamHandicap([], 0)).toBe(0);
+	expect(teamHandicap([], -2.5)).toBe(-2.5);
+	expect(teamHandicap([], null)).toBeNull();
+});
 
 it("keeps attendee counts, handicap sums, and gender counts balanced", () => {
 	const teams = createBalancedTeams(

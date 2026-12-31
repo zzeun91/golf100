@@ -1,14 +1,27 @@
 import {
 	createMember,
+	createTeamPlan,
 	deleteRecord,
+	deleteTeamPlan,
 	migrateLocalData,
 	readRetiredMembers,
 	readState,
+	readTeamPlans,
+	ReservedMemberError,
 	saveMember,
 	saveRecord,
 	setMemberRetired,
+	updateTeamPlan,
 } from "./database";
-import type { ClubMember, HandicapMode, MemberGender, RoundRecord } from "./database";
+import type {
+	ClubMember,
+	HandicapMode,
+	MemberGender,
+	RoundRecord,
+	TeamPlanInput,
+} from "./database";
+import { parseTeamGroups } from "./team-builder";
+import { BackupError, exportBackup, importBackup, previewBackup } from "./backup";
 
 class ApiError extends Error {
 	constructor(
@@ -39,6 +52,7 @@ type MemberRetirementRequest = {
 type ParsedMember = {
 	member: ClubMember;
 	genderProvided: boolean;
+	handicapProvided: boolean;
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -125,6 +139,7 @@ function parseMemberPayload(value: unknown): ParsedMember {
 	const rawNicknames: unknown = propertyDescriptor(value, "nicknames")?.value;
 	const region: unknown = propertyDescriptor(value, "region")?.value;
 	const gender: unknown = propertyDescriptor(value, "gender")?.value;
+	const handicap: unknown = propertyDescriptor(value, "handicap")?.value;
 	if (
 		typeof name !== "string" ||
 		name.trim().length === 0 ||
@@ -134,7 +149,10 @@ function parseMemberPayload(value: unknown): ParsedMember {
 		!rawNicknames.every(isValidNickname) ||
 		(region !== undefined && typeof region !== "string") ||
 		(typeof region === "string" && region.length > 50) ||
-		(gender !== undefined && !isMemberGender(gender))
+		(gender !== undefined && !isMemberGender(gender)) ||
+		(handicap !== undefined &&
+			handicap !== null &&
+			(typeof handicap !== "number" || !Number.isFinite(handicap)))
 	) {
 		throw new ApiError(400, "회원 정보 값이 유효하지 않습니다.");
 	}
@@ -151,8 +169,10 @@ function parseMemberPayload(value: unknown): ParsedMember {
 			nicknames,
 			region: typeof region === "string" ? region.trim() : "",
 			gender: isMemberGender(gender) ? gender : "unknown",
+			handicap: typeof handicap === "number" ? handicap : null,
 		},
 		genderProvided: gender !== undefined,
+		handicapProvided: handicap !== undefined,
 	};
 }
 
@@ -223,6 +243,58 @@ function parseMemberRetirementRequest(value: unknown): MemberRetirementRequest {
 	return { name: name.trim(), retired };
 }
 
+function parseTeamPlan(value: unknown): TeamPlanInput {
+	if (!isObject(value)) {
+		throw new ApiError(400, "팀 편성 정보 형식이 올바르지 않습니다.");
+	}
+	const date: unknown = propertyDescriptor(value, "date")?.value;
+	const balanceHandicap: unknown = propertyDescriptor(value, "balanceHandicap")?.value;
+	const balanceGender: unknown = propertyDescriptor(value, "balanceGender")?.value;
+	const teams = parseTeamGroups(propertyDescriptor(value, "teams")?.value);
+	if (
+		!isDateKey(date) ||
+		typeof balanceHandicap !== "boolean" ||
+		typeof balanceGender !== "boolean" ||
+		!teams
+	) {
+		throw new ApiError(400, "팀 편성 정보 값이 유효하지 않습니다.");
+	}
+	return {
+		date,
+		mode: parseMode(propertyDescriptor(value, "mode")?.value),
+		balanceHandicap,
+		balanceGender,
+		teams,
+	};
+}
+
+function parseTeamPlanIdentity(value: unknown): { id: string; revision: number } {
+	if (!isObject(value)) {
+		throw new ApiError(400, "팀 편성 정보 형식이 올바르지 않습니다.");
+	}
+	const id: unknown = propertyDescriptor(value, "id")?.value;
+	const revision: unknown = propertyDescriptor(value, "revision")?.value;
+	if (
+		typeof id !== "string" ||
+		!id ||
+		id.length > 100 ||
+		typeof revision !== "number" ||
+		!Number.isSafeInteger(revision) ||
+		revision < 1
+	) {
+		throw new ApiError(400, "팀 편성 ID 또는 수정 버전이 올바르지 않습니다.");
+	}
+	return { id, revision };
+}
+
+function parseTeamPlanUpdate(value: unknown): {
+	id: string;
+	revision: number;
+	plan: TeamPlanInput;
+} {
+	return { ...parseTeamPlanIdentity(value), plan: parseTeamPlan(value) };
+}
+
 async function readJson<T>(request: Request, parse: (value: unknown) => T): Promise<T> {
 	let value: unknown;
 	try {
@@ -240,6 +312,23 @@ function methodNotAllowed(): Response {
 export async function handleApiRequest(request: Request, database: D1Database): Promise<Response> {
 	const url = new URL(request.url);
 	try {
+		if (url.pathname === "/api/backup") {
+			if (request.method !== "GET") {
+				return methodNotAllowed();
+			}
+			return jsonResponse(await exportBackup(database));
+		}
+		if (url.pathname === "/api/backup/preview" || url.pathname === "/api/backup/import") {
+			if (request.method !== "POST") {
+				return methodNotAllowed();
+			}
+			const body = await readJson(request, (value) => value);
+			if (url.pathname === "/api/backup/preview") {
+				return jsonResponse(await previewBackup(database, body));
+			}
+			await importBackup(database, body);
+			return jsonResponse({ ok: true });
+		}
 		if (url.pathname === "/api/data") {
 			if (request.method !== "GET") {
 				return methodNotAllowed();
@@ -313,13 +402,67 @@ export async function handleApiRequest(request: Request, database: D1Database): 
 				return methodNotAllowed();
 			}
 			const payload = await readJson(request, parseMemberPayload);
-			await saveMember(database, payload.member, payload.genderProvided);
+			if (
+				!(await saveMember(
+					database,
+					payload.member,
+					payload.genderProvided,
+					payload.handicapProvided,
+				))
+			) {
+				throw new ApiError(
+					409,
+					"삭제된 회원입니다. 다시 추가하려면 신규 회원 등록을 이용해 주세요.",
+				);
+			}
 			return jsonResponse({ ok: true });
+		}
+
+		if (url.pathname === "/api/team-plans") {
+			if (request.method === "GET") {
+				return jsonResponse(await readTeamPlans(database));
+			}
+			if (request.method === "POST") {
+				const plan = await readJson(request, parseTeamPlan);
+				return jsonResponse(await createTeamPlan(database, plan), 201);
+			}
+			if (request.method === "PUT") {
+				const { id, revision, plan } = await readJson(request, parseTeamPlanUpdate);
+				const result = await updateTeamPlan(database, id, revision, plan);
+				if (result === "missing") {
+					throw new ApiError(404, "저장된 팀 편성을 찾을 수 없습니다.");
+				}
+				if (result === "conflict") {
+					throw new ApiError(
+						409,
+						"다른 기기에서 팀 편성이 수정되었습니다. 다시 불러와 확인해 주세요.",
+					);
+				}
+				return jsonResponse({ id, revision: revision + 1 });
+			}
+			if (request.method === "DELETE") {
+				const { id, revision } = await readJson(request, parseTeamPlanIdentity);
+				const result = await deleteTeamPlan(database, id, revision);
+				if (result === "missing") {
+					throw new ApiError(404, "저장된 팀 편성을 찾을 수 없습니다.");
+				}
+				if (result === "conflict") {
+					throw new ApiError(
+						409,
+						"다른 기기에서 팀 편성이 수정되었습니다. 다시 불러와 확인해 주세요.",
+					);
+				}
+				return jsonResponse({ ok: true });
+			}
+			return methodNotAllowed();
 		}
 
 		return jsonResponse({ error: "요청 경로를 찾을 수 없습니다." }, 404);
 	} catch (error) {
-		if (error instanceof ApiError) {
+		if (error instanceof ReservedMemberError) {
+			return jsonResponse({ error: error.message }, 409);
+		}
+		if (error instanceof ApiError || error instanceof BackupError) {
 			return jsonResponse({ error: error.message }, error.status);
 		}
 		console.error("D1 API request failed", error);
