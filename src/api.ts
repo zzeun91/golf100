@@ -250,11 +250,19 @@ function parseTeamPlan(value: unknown): TeamPlanInput {
 	const date: unknown = propertyDescriptor(value, "date")?.value;
 	const balanceHandicap: unknown = propertyDescriptor(value, "balanceHandicap")?.value;
 	const balanceGender: unknown = propertyDescriptor(value, "balanceGender")?.value;
+	const handicapBalance: unknown =
+		propertyDescriptor(value, "handicapBalance")?.value ?? (balanceHandicap ? "sum" : "none");
+	const genderBalance: unknown =
+		propertyDescriptor(value, "genderBalance")?.value ?? (balanceGender ? "balanced" : "none");
 	const teams = parseTeamGroups(propertyDescriptor(value, "teams")?.value);
 	if (
 		!isDateKey(date) ||
 		typeof balanceHandicap !== "boolean" ||
 		typeof balanceGender !== "boolean" ||
+		(handicapBalance !== "sum" && handicapBalance !== "average" && handicapBalance !== "none") ||
+		(genderBalance !== "balanced" && genderBalance !== "grouped" && genderBalance !== "none") ||
+		balanceHandicap !== (handicapBalance !== "none") ||
+		balanceGender !== (genderBalance !== "none") ||
 		!teams
 	) {
 		throw new ApiError(400, "팀 편성 정보 값이 유효하지 않습니다.");
@@ -264,6 +272,8 @@ function parseTeamPlan(value: unknown): TeamPlanInput {
 		mode: parseMode(propertyDescriptor(value, "mode")?.value),
 		balanceHandicap,
 		balanceGender,
+		handicapBalance,
+		genderBalance,
 		teams,
 	};
 }

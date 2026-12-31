@@ -90,7 +90,7 @@ beforeEach(async () => {
 		"CREATE TABLE IF NOT EXISTS app_metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)",
 	).run();
 	await env.DB.prepare(
-		"CREATE TABLE IF NOT EXISTS team_plans (id TEXT PRIMARY KEY NOT NULL, game_date TEXT NOT NULL, mode TEXT NOT NULL, balance_handicap INTEGER NOT NULL, balance_gender INTEGER NOT NULL, teams_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+		"CREATE TABLE IF NOT EXISTS team_plans (id TEXT PRIMARY KEY NOT NULL, game_date TEXT NOT NULL, mode TEXT NOT NULL, balance_handicap INTEGER NOT NULL, balance_gender INTEGER NOT NULL, handicap_balance TEXT NOT NULL DEFAULT 'sum', gender_balance TEXT NOT NULL DEFAULT 'balanced', teams_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
 	).run();
 	await env.DB.prepare(
 		"CREATE TABLE IF NOT EXISTS backup_import_guard (unchanged INTEGER NOT NULL CONSTRAINT backup_snapshot_unchanged CHECK (unchanged = 1))",
@@ -145,7 +145,9 @@ it("backs up shared data and imports selected conflict resolutions atomically", 
 			date: "2026-12-30",
 			mode: "screen",
 			balanceHandicap: true,
-			balanceGender: false,
+			balanceGender: true,
+			handicapBalance: "average",
+			genderBalance: "grouped",
 			teams: [[{ name: "백업 회원", gender: "male", handicap: 4 }]],
 		}),
 	);
@@ -233,6 +235,15 @@ it("backs up shared data and imports selected conflict resolutions atomically", 
 	).toHaveLength(1);
 	expect(after.records).toContainEqual({ ...recordAdd, name: "백업 회원", mode: "screen" });
 	expect(after.teamPlans).toHaveLength(2);
+	expect(after.teamPlans).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({
+				date: "2026-12-29",
+				handicapBalance: "average",
+				genderBalance: "grouped",
+			}),
+		]),
+	);
 	expect(
 		(
 			await exports.default.fetch(
@@ -670,7 +681,9 @@ it("saves multiple dated team plans, updates moves and rejects stale edits", asy
 		date: "2026-12-31",
 		mode: "screen",
 		balanceHandicap: true,
-		balanceGender: false,
+		balanceGender: true,
+		handicapBalance: "average",
+		genderBalance: "grouped",
 		teams: [[memberA], [memberB]],
 	};
 	const first = await exports.default.fetch(teamPlanRequest("POST", plan));
@@ -685,6 +698,8 @@ it("saves multiple dated team plans, updates moves and rejects stale edits", asy
 		id: saved.id,
 		revision: saved.revision,
 		date: "2027-01-01",
+		handicapBalance: "average",
+		genderBalance: "grouped",
 		teams: [[], [memberA, memberB]],
 	};
 	expect((await exports.default.fetch(teamPlanRequest("PUT", moved))).status).toBe(200);
@@ -718,6 +733,10 @@ it("saves multiple dated team plans, updates moves and rejects stale edits", asy
 	).toBe(400);
 	expect(
 		(await exports.default.fetch(teamPlanRequest("POST", { ...plan, teams: [[], []] }))).status,
+	).toBe(400);
+	expect(
+		(await exports.default.fetch(teamPlanRequest("POST", { ...plan, genderBalance: "invalid" })))
+			.status,
 	).toBe(400);
 });
 
@@ -811,8 +830,8 @@ it("serves the Korean screen-golf score tracker", async () => {
 	expect(html).toContain(
 		'const searchText = normalizeName([member.name].concat(member.nicknames).join(" "));',
 	);
-	expect(html).toContain('id="balance-handicap" type="checkbox" checked');
-	expect(html).toContain('id="balance-gender" type="checkbox" checked');
+	expect(html).toContain('id="balance-handicap"');
+	expect(html).toContain('id="balance-gender"');
 	expect(html).toContain('id="member-register-details"');
 	expect(html).toContain('id="member-register-form"');
 	expect(html).toContain('id="retired-member-details"');
@@ -1273,6 +1292,8 @@ it("exports every backup category and empty teams to separate Excel sheets", () 
 				mode: "screen",
 				balanceHandicap: true,
 				balanceGender: false,
+				handicapBalance: "sum",
+				genderBalance: "none",
 				revision: 3,
 				createdAt: "2026-01-01T00:00:00.000Z",
 				updatedAt: "2026-01-02T00:00:00.000Z",

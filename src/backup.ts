@@ -44,6 +44,8 @@ type BackupProperties = {
 	score?: unknown;
 	balanceHandicap?: unknown;
 	balanceGender?: unknown;
+	handicapBalance?: unknown;
+	genderBalance?: unknown;
 	revision?: unknown;
 	createdAt?: unknown;
 	updatedAt?: unknown;
@@ -174,7 +176,15 @@ function parseBackupTeamPlan(value: unknown): TeamPlan {
 		throw new BackupError(400, "백업 파일의 팀 편성 정보가 올바르지 않습니다.");
 	}
 	const teams = parseTeamGroups(value.teams);
-	if (!teams) {
+	const handicapBalance = value.handicapBalance ?? (value.balanceHandicap ? "sum" : "none");
+	const genderBalance = value.genderBalance ?? (value.balanceGender ? "balanced" : "none");
+	if (
+		!teams ||
+		(handicapBalance !== "sum" && handicapBalance !== "average" && handicapBalance !== "none") ||
+		(genderBalance !== "balanced" && genderBalance !== "grouped" && genderBalance !== "none") ||
+		value.balanceHandicap !== (handicapBalance !== "none") ||
+		value.balanceGender !== (genderBalance !== "none")
+	) {
 		throw new BackupError(400, "백업 파일의 팀 편성 정보가 올바르지 않습니다.");
 	}
 	return {
@@ -183,6 +193,8 @@ function parseBackupTeamPlan(value: unknown): TeamPlan {
 		mode: value.mode,
 		balanceHandicap: value.balanceHandicap,
 		balanceGender: value.balanceGender,
+		handicapBalance,
+		genderBalance,
 		teams,
 		revision: value.revision,
 		createdAt: value.createdAt,
@@ -238,7 +250,7 @@ export function parseBackup(value: unknown, requireDistinctMembers = true): Back
 const snapshotQuery = `SELECT
 	(SELECT json_group_array(json_object('name', name, 'nicknames', json(nicknames_json), 'region', region, 'gender', gender, 'handicap', handicap, 'status', status)) FROM (SELECT * FROM members ORDER BY name)) AS members,
 	(SELECT json_group_array(json_object('id', id, 'mode', mode, 'date', date, 'name', name, 'course', course, 'score', score)) FROM (SELECT * FROM round_records ORDER BY id)) AS records,
-	(SELECT json_group_array(json_object('id', id, 'date', game_date, 'mode', mode, 'balanceHandicap', json(CASE WHEN balance_handicap = 1 THEN 'true' ELSE 'false' END), 'balanceGender', json(CASE WHEN balance_gender = 1 THEN 'true' ELSE 'false' END), 'teams', json(teams_json), 'revision', revision, 'createdAt', created_at, 'updatedAt', updated_at)) FROM (SELECT * FROM team_plans ORDER BY id)) AS teamPlans,
+	(SELECT json_group_array(json_object('id', id, 'date', game_date, 'mode', mode, 'balanceHandicap', json(CASE WHEN balance_handicap = 1 THEN 'true' ELSE 'false' END), 'balanceGender', json(CASE WHEN balance_gender = 1 THEN 'true' ELSE 'false' END), 'handicapBalance', handicap_balance, 'genderBalance', gender_balance, 'teams', json(teams_json), 'revision', revision, 'createdAt', created_at, 'updatedAt', updated_at)) FROM (SELECT * FROM team_plans ORDER BY id)) AS teamPlans,
 	(SELECT json_group_array(json_object('nameKey', name_key, 'name', name, 'nicknames', json(nicknames_json))) FROM (SELECT * FROM deleted_members ORDER BY name_key)) AS deletedMembers`;
 
 async function readSnapshot(database: D1Database): Promise<Snapshot> {
@@ -322,6 +334,8 @@ function plansEqual(left: TeamPlan, right: TeamPlan): boolean {
 		left.mode === right.mode &&
 		left.balanceHandicap === right.balanceHandicap &&
 		left.balanceGender === right.balanceGender &&
+		left.handicapBalance === right.handicapBalance &&
+		left.genderBalance === right.genderBalance &&
 		JSON.stringify(left.teams) === JSON.stringify(right.teams)
 	);
 }
@@ -790,7 +804,7 @@ export async function importBackup(database: D1Database, value: unknown): Promis
 			.bind(JSON.stringify(plan.records)),
 		database
 			.prepare(
-				"INSERT INTO team_plans (id, game_date, mode, balance_handicap, balance_gender, teams_json, revision, created_at, updated_at) SELECT json_extract(value, '$.id'), json_extract(value, '$.date'), json_extract(value, '$.mode'), json_extract(value, '$.balanceHandicap'), json_extract(value, '$.balanceGender'), json_extract(value, '$.teams'), json_extract(value, '$.revision'), json_extract(value, '$.createdAt'), json_extract(value, '$.updatedAt') FROM json_each(?) WHERE true ON CONFLICT(id) DO UPDATE SET game_date = excluded.game_date, mode = excluded.mode, balance_handicap = excluded.balance_handicap, balance_gender = excluded.balance_gender, teams_json = excluded.teams_json, revision = excluded.revision, created_at = excluded.created_at, updated_at = excluded.updated_at",
+				"INSERT INTO team_plans (id, game_date, mode, balance_handicap, balance_gender, handicap_balance, gender_balance, teams_json, revision, created_at, updated_at) SELECT json_extract(value, '$.id'), json_extract(value, '$.date'), json_extract(value, '$.mode'), json_extract(value, '$.balanceHandicap'), json_extract(value, '$.balanceGender'), json_extract(value, '$.handicapBalance'), json_extract(value, '$.genderBalance'), json_extract(value, '$.teams'), json_extract(value, '$.revision'), json_extract(value, '$.createdAt'), json_extract(value, '$.updatedAt') FROM json_each(?) WHERE true ON CONFLICT(id) DO UPDATE SET game_date = excluded.game_date, mode = excluded.mode, balance_handicap = excluded.balance_handicap, balance_gender = excluded.balance_gender, handicap_balance = excluded.handicap_balance, gender_balance = excluded.gender_balance, teams_json = excluded.teams_json, revision = excluded.revision, created_at = excluded.created_at, updated_at = excluded.updated_at",
 			)
 			.bind(JSON.stringify(plan.teamPlans)),
 		database.prepare("DELETE FROM backup_import_guard"),

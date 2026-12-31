@@ -472,8 +472,8 @@ export const page = String.raw`<!doctype html>
 						<div class="field"><label for="team-game-date">경기 날짜</label><input id="team-game-date" type="date" required></div>
 						<div class="field"><label for="team-handicap-mode">핸디 기준</label><select id="team-handicap-mode"><option value="screen">스크린</option><option value="field">필드</option></select></div>
 						<div class="field"><label for="team-count">팀 수</label><input id="team-count" type="number" min="1" step="1" value="2"></div>
-						<label class="team-check"><input id="balance-handicap" type="checkbox" checked><span>팀 합계 핸디를 비슷하게</span></label>
-						<label class="team-check"><input id="balance-gender" type="checkbox" checked><span>남녀 비율을 골고루</span></label>
+						<div class="field"><label for="balance-handicap">핸디 편성 방식</label><select id="balance-handicap"><option value="sum">팀 핸디 합계를 비슷하게</option><option value="average">팀 평균 핸디를 비슷하게</option><option value="none">핸디 고려 안 함</option></select></div>
+						<div class="field"><label for="balance-gender">성별 편성 방식</label><select id="balance-gender"><option value="balanced">남녀 비율을 골고루</option><option value="grouped">같은 성별끼리</option><option value="none">성별 고려 안 함</option></select></div>
 						<p class="team-help">선택한 기준의 최근 1년 기록이 없으면 회원이 직접 입력한 핸디를 사용합니다. 핸디가 없는 참석자도 팀에 포함됩니다.</p>
 					</section>
 					<section class="card team-attendees" aria-label="참석자 선택">
@@ -803,6 +803,8 @@ export const page = String.raw`<!doctype html>
 					typeof plan.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(plan.date) &&
 					(plan.mode === "screen" || plan.mode === "field") &&
 					typeof plan.balanceHandicap === "boolean" && typeof plan.balanceGender === "boolean" &&
+					["sum", "average", "none"].includes(plan.handicapBalance) &&
+					["balanced", "grouped", "none"].includes(plan.genderBalance) &&
 					Number.isSafeInteger(plan.revision) && plan.revision > 0 &&
 					typeof plan.createdAt === "string" && typeof plan.updatedAt === "string" &&
 					parseTeamGroups(plan.teams) !== null;
@@ -847,7 +849,7 @@ export const page = String.raw`<!doctype html>
 					const femaleCount = team.filter(function (member) { return member.gender === "female"; }).length;
 					const unknownGenderCount = team.length - maleCount - femaleCount;
 					const handicapSummary = knownHandicaps.length
-						? "합계 핸디 " + formatHandicapValue(totalHandicap) + " · " + knownHandicaps.length + "/" + team.length + "명 기록"
+						? "합계 핸디 " + formatHandicapValue(totalHandicap) + " · 평균 핸디 " + formatHandicapValue(totalHandicap / knownHandicaps.length) + " · " + knownHandicaps.length + "/" + team.length + "명 기록"
 						: "핸디 기록 없음";
 					const genderSummary = "남 " + maleCount + " · 여 " + femaleCount + " · 미지정 " + unknownGenderCount;
 					const memberRows = team.map(function (member, memberIndex) {
@@ -873,8 +875,8 @@ export const page = String.raw`<!doctype html>
 				document.getElementById("team-game-date").value = plan.date;
 				document.getElementById("team-handicap-mode").value = plan.mode;
 				document.getElementById("team-count").value = plan.teams.length;
-				document.getElementById("balance-handicap").checked = plan.balanceHandicap;
-				document.getElementById("balance-gender").checked = plan.balanceGender;
+				document.getElementById("balance-handicap").value = plan.handicapBalance;
+				document.getElementById("balance-gender").value = plan.genderBalance;
 				const names = new Set(plan.teams.flat().map(function (member) { return normalizeName(member.name); }));
 				document.querySelectorAll('#team-attendee-list input[name="team-attendee"]').forEach(function (input) {
 					input.checked = names.has(normalizeName(input.value));
@@ -944,6 +946,8 @@ export const page = String.raw`<!doctype html>
 					mode: currentTeamPlan.mode,
 					balanceHandicap: currentTeamPlan.balanceHandicap,
 					balanceGender: currentTeamPlan.balanceGender,
+					handicapBalance: currentTeamPlan.handicapBalance,
+					genderBalance: currentTeamPlan.genderBalance,
 					teams: currentTeamPlan.teams,
 				};
 				const previous = currentTeamPlan;
@@ -993,8 +997,8 @@ export const page = String.raw`<!doctype html>
 				}
 				if (currentTeamPlan && teamPlanDirty && !window.confirm("저장하지 않은 팀 편성 결과를 다시 만들까요?")) return;
 
-				const balanceHandicap = document.getElementById("balance-handicap").checked;
-				const balanceGender = document.getElementById("balance-gender").checked;
+				const handicapBalance = document.getElementById("balance-handicap").value;
+				const genderBalance = document.getElementById("balance-gender").value;
 				const mode = document.getElementById("team-handicap-mode").value;
 				setTeamPlanBusy(true);
 				try {
@@ -1024,14 +1028,16 @@ export const page = String.raw`<!doctype html>
 							handicap: teamHandicap(scores, member.handicap),
 						};
 					});
-					const teams = createBalancedTeams(participants, teamCount, balanceHandicap, balanceGender);
+					const teams = createBalancedTeams(participants, teamCount, handicapBalance, genderBalance);
 					currentTeamPlan = {
 						id: currentTeamPlan ? currentTeamPlan.id : null,
 						revision: currentTeamPlan ? currentTeamPlan.revision : null,
 						createdAt: currentTeamPlan ? currentTeamPlan.createdAt : null,
 						mode: mode,
-						balanceHandicap: balanceHandicap,
-						balanceGender: balanceGender,
+						balanceHandicap: handicapBalance !== "none",
+						balanceGender: genderBalance !== "none",
+						handicapBalance: handicapBalance,
+						genderBalance: genderBalance,
 						teams: teams,
 					};
 					teamPlanDirty = true;
@@ -1750,8 +1756,8 @@ export const page = String.raw`<!doctype html>
 				}
 				return "편성 ID: " + item.id + "\n경기 날짜: " + item.date +
 					"\n기준: " + (item.mode === "screen" ? "스크린" : "필드") +
-					"\n핸디 균형: " + (item.balanceHandicap ? "사용" : "미사용") +
-					"\n성별 균형: " + (item.balanceGender ? "사용" : "미사용") +
+					"\n핸디 균형: " + ({ sum: "합계", average: "평균", none: "고려 안 함" }[item.handicapBalance || (item.balanceHandicap ? "sum" : "none")]) +
+					"\n성별 균형: " + ({ balanced: "골고루", grouped: "같은 성별끼리", none: "고려 안 함" }[item.genderBalance || (item.balanceGender ? "balanced" : "none")]) +
 					"\n수정 버전: " + item.revision + "\n생성: " + item.createdAt + "\n수정: " + item.updatedAt +
 					"\n" + item.teams.map(function (team, index) {
 						return (index + 1) + "팀: " + (team.length ? team.map(function (member) {

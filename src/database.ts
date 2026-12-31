@@ -1,7 +1,7 @@
 import { initialMembers } from "./initial-members";
 import { initialRecords } from "./initial-records";
 import { parseTeamGroups } from "./team-builder";
-import type { TeamParticipant } from "./team-builder";
+import type { GenderBalance, HandicapBalance, TeamParticipant } from "./team-builder";
 
 export type HandicapMode = "screen" | "field";
 export type MemberGender = "male" | "female" | "unknown";
@@ -27,6 +27,8 @@ export type TeamPlanInput = {
 	mode: HandicapMode;
 	balanceHandicap: boolean;
 	balanceGender: boolean;
+	handicapBalance: HandicapBalance;
+	genderBalance: GenderBalance;
 	teams: Array<Array<TeamParticipant>>;
 };
 
@@ -82,6 +84,8 @@ type TeamPlanRow = {
 	mode: HandicapMode;
 	balance_handicap: number;
 	balance_gender: number;
+	handicap_balance: HandicapBalance;
+	gender_balance: GenderBalance;
 	teams_json: string;
 	revision: number;
 	created_at: string;
@@ -119,6 +123,8 @@ export async function readTeamPlans(database: D1Database): Promise<Array<TeamPla
 			mode: row.mode,
 			balanceHandicap: row.balance_handicap === 1,
 			balanceGender: row.balance_gender === 1,
+			handicapBalance: row.handicap_balance,
+			genderBalance: row.gender_balance,
 			teams,
 			revision: row.revision,
 			createdAt: row.created_at,
@@ -132,7 +138,7 @@ export async function createTeamPlan(database: D1Database, plan: TeamPlanInput):
 	const now = new Date().toISOString();
 	await database
 		.prepare(
-			"INSERT INTO team_plans (id, game_date, mode, balance_handicap, balance_gender, teams_json, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)",
+			"INSERT INTO team_plans (id, game_date, mode, balance_handicap, balance_gender, handicap_balance, gender_balance, teams_json, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
 		)
 		.bind(
 			id,
@@ -140,6 +146,8 @@ export async function createTeamPlan(database: D1Database, plan: TeamPlanInput):
 			plan.mode,
 			Number(plan.balanceHandicap),
 			Number(plan.balanceGender),
+			plan.handicapBalance,
+			plan.genderBalance,
 			JSON.stringify(plan.teams),
 			now,
 			now,
@@ -156,13 +164,15 @@ export async function updateTeamPlan(
 ): Promise<"updated" | "conflict" | "missing"> {
 	const result = await database
 		.prepare(
-			"UPDATE team_plans SET game_date = ?, mode = ?, balance_handicap = ?, balance_gender = ?, teams_json = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?",
+			"UPDATE team_plans SET game_date = ?, mode = ?, balance_handicap = ?, balance_gender = ?, handicap_balance = ?, gender_balance = ?, teams_json = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?",
 		)
 		.bind(
 			plan.date,
 			plan.mode,
 			Number(plan.balanceHandicap),
 			Number(plan.balanceGender),
+			plan.handicapBalance,
+			plan.genderBalance,
 			JSON.stringify(plan.teams),
 			new Date().toISOString(),
 			id,
